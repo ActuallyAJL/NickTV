@@ -18,9 +18,9 @@ export const key = process.env.REACT_APP_PLEX_TOKEN || "";
 // The Movie library section id on your Plex server.
 export const movieLibId = process.env.REACT_APP_MOVIE_LIB_ID || 1;
 
-// Base URL of the standalone Azure Functions app (func-nickTvApi-prod) that serves the whole
+// Base URL of the standalone Azure Functions app (func-nicktv-prod-001) that serves the whole
 // /api surface — auth, users, favorites, reviews. Set REACT_APP_API_BASE at build time to its
-// URL, e.g. https://func-nicktvapi-prod.azurewebsites.net/api. When set it drives BOTH the data
+// URL, e.g. https://func-nicktv-prod-001.azurewebsites.net/api. When set it drives BOTH the data
 // API and the Discord auth call below. Left empty it falls back to same-origin "/api" (the old
 // SWA-managed-API model) in prod and json-server in dev — so local workflows are unchanged.
 const apiBase = process.env.REACT_APP_API_BASE || "";

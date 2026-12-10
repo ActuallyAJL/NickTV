@@ -104,11 +104,11 @@ Sign in at <http://localhost:4280>. Redirect URI: `http://localhost:4280/auth/ca
 ## Deploying to Azure
 
 NickTV runs as **two separate resources**: an **Azure Static Web App** (Free, `eastus2`)
-serving the React UI, and a **standalone Azure Functions app** (`func-nickTvApi-prod`,
+serving the React UI, and a **standalone Azure Functions app** (`func-nicktv-prod-001`,
 Windows Consumption, `centralus`) serving the whole `/api` surface (auth, users, favorites,
-reviews) backed by **Azure Table Storage**. They are provisioned by the Bicep template in the sibling `deployment/` repo. The
-front end calls the Function App by its URL (`REACT_APP_API_BASE`); the Function App's CORS
-allows the SWA origin.
+reviews) backed by **Azure Table Storage**. They are defined in [`infra/main.bicep`](infra/main.bicep)
+(resource group `rg-nicktv-prod`). The front end calls the Function App by its URL
+(`REACT_APP_API_BASE`); the Function App's CORS allows the SWA origins.
 
 > Why standalone (not the SWA managed API)? The cheapest SWA tier (Free) can't link a
 > bring-your-own Function App — that needs Standard. A standalone Consumption Function App is
@@ -116,9 +116,17 @@ allows the SWA origin.
 
 ### 1. Provision Azure resources
 
-Deploy `deployment/main.bicep` (creates the SWA, the Function App, and one storage account).
-Then **seed the admin user** once against that storage account: from `api/`,
-`TABLES_CONNECTION_STRING="<conn string>" npm run seed`.
+The resource group is created by the subscription-wide deployment in the sibling
+`deployment/` repo, which also calls this app's Bicep. To (re)deploy just NickTV:
+
+```powershell
+./scripts/deployAzure.ps1
+```
+
+It deploys `infra/main.bicep`, applies the Discord settings from the local SecretStore vault
+`LeisureLabs` (`NickTvDiscordClientId`, `NickTvDiscordClientSecret`), and refreshes the
+GitHub secrets/variable CI uses. On a fresh storage account, **seed the admin user** once:
+from `api/`, `TABLES_CONNECTION_STRING="<conn string>" npm run seed`.
 
 ### 2. Make Plex reachable (required, or no movies will load)
 
@@ -142,15 +150,15 @@ are set the site still builds and deploys — movies just stay blank.
 
 Two workflows in `.github/workflows/` handle CD on push to `main`:
 
-- **`azure-static-web-apps-*.yml`** — builds the React app and deploys it to the SWA
-  (`api_location` is empty; the SWA no longer builds a managed API). Needs the build-time
-  secrets `REACT_APP_DISCORD_CLIENT_ID` and `REACT_APP_API_BASE` (the Function App URL).
-- **`deploy-functions.yml`** — deploys `api/` to `func-nickTvApi-prod`. Needs the
-  `AZURE_FUNCTIONAPP_PUBLISH_PROFILE` secret (Function App → *Get publish profile*).
+- **`azure-static-web-apps.yml`** — builds the React app and deploys it to the SWA
+  (`api_location` is empty; the SWA no longer builds a managed API). Needs the secrets
+  `AZURE_STATIC_WEB_APPS_API_TOKEN`, `REACT_APP_DISCORD_CLIENT_ID` and `REACT_APP_API_BASE`.
+- **`deploy-functions.yml`** — deploys `api/` to the Function App named by the repo variable
+  `FUNCTION_APP_NAME`, using the `AZURE_FUNCTIONAPP_PUBLISH_PROFILE` secret.
 
-Discord auth runtime settings (`DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`) and
-`TABLES_CONNECTION_STRING` live on the **Function App** configuration (set by the Bicep, or
-in the portal) — not the SWA.
+`scripts/deployAzure.ps1` keeps all of those current except `REACT_APP_DISCORD_CLIENT_ID`.
+Both workflows can also be run by hand (`workflow_dispatch`). Discord runtime settings and
+`TABLES_CONNECTION_STRING` live on the **Function App** — not the SWA.
 
 ## Help
 
