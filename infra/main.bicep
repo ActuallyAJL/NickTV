@@ -61,6 +61,7 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
     serverFarmId: plan.id
     httpsOnly: true
     siteConfig: {
+      use32BitWorkerProcess: false // Required: Node 22+ on Windows won't start in the default 32-bit worker.
       cors: {
         allowedOrigins: concat(
           ['https://${staticWebApp.properties.defaultHostname}'],
