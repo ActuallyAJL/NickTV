@@ -124,8 +124,8 @@ The resource group is created by the subscription-wide deployment in the sibling
 ```
 
 It deploys `infra/main.bicep`, applies the Discord settings from the local SecretStore vault
-`LeisureLabs` (`NickTvDiscordClientId`, `NickTvDiscordClientSecret`), and refreshes the
-GitHub secrets/variable CI uses. On a fresh storage account, **seed the admin user** once:
+`LeisureLabs` (`NickTvDiscordClientId`, `NickTvDiscordClientSecret`), and writes the IDs CI
+signs in to Azure with. On a fresh storage account, **seed the admin user** once:
 from `api/`, `TABLES_CONNECTION_STRING="<conn string>" npm run seed`.
 
 ### 2. Make Plex reachable (required, or no movies will load)
@@ -148,16 +148,17 @@ are set the site still builds and deploys — movies just stay blank.
 
 ### 3. Deploy
 
-Two workflows in `.github/workflows/` handle CD on push to `main`:
+[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) deploys on every push to `main`
+(or by hand, `workflow_dispatch`):
 
-- **`azure-static-web-apps.yml`** — builds the React app and deploys it to the SWA
-  (`api_location` is empty; the SWA no longer builds a managed API). Needs the secrets
-  `AZURE_STATIC_WEB_APPS_API_TOKEN`, `REACT_APP_DISCORD_CLIENT_ID` and `REACT_APP_API_BASE`.
-- **`deploy-functions.yml`** — deploys `api/` to the Function App named by the repo variable
-  `FUNCTION_APP_NAME`, using the `AZURE_FUNCTIONAPP_PUBLISH_PROFILE` secret.
+- **`web`** — builds the React app and deploys it to the SWA (`api_location` is empty; the
+  SWA doesn't build a managed API). The API URL and deploy token are looked up at run time.
+- **`api`** — deploys `api/` to the Function App.
 
-`scripts/deployAzure.ps1` keeps all of those current except `REACT_APP_DISCORD_CLIENT_ID`.
-Both workflows can also be run by hand (`workflow_dispatch`). Discord runtime settings and
+Both sign in to Azure with OIDC as the managed identity `id-nicktv-github-prod`, which can
+deploy to those two resources only: GitHub holds no Azure credentials, just the secrets
+`AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` (set by
+`scripts/deployAzure.ps1`) plus `REACT_APP_DISCORD_CLIENT_ID`. Discord runtime settings and
 `TABLES_CONNECTION_STRING` live on the **Function App** — not the SWA.
 
 ## Help

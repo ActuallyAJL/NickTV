@@ -22,6 +22,9 @@ param dnsZoneResourceGroup string = 'rg-shared-prod'
 @description('Custom domain for the front end (a subdomain of the zone). Empty = leave it unbound.')
 param customDomain string = 'nicktv.${dnsZoneName}'
 
+@description('GitHub repo whose main branch may deploy code (OIDC, see ciIdentity).')
+param githubRepo string = 'ActuallyAJL/NickTV'
+
 resource staticWebApp 'Microsoft.Web/staticSites@2024-04-01' = {
   name: 'stapp-nicktv-prod'
   location: location
@@ -103,6 +106,46 @@ resource domain 'Microsoft.Web/staticSites/customDomains@2024-04-01' = if (!empt
   dependsOn: [dns]
 }
 
+// CI identity: GitHub Actions on main signs in as this with OIDC (no stored credentials)
+// and may deploy to the Static Web App and the Function App only.
+resource ciIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: 'id-nicktv-github-prod'
+  location: location
+}
+
+resource ciFederation 'Microsoft.ManagedIdentity/userAssignedIdentities/federatedIdentityCredentials@2023-01-31' = {
+  parent: ciIdentity
+  name: 'github-main'
+  properties: {
+    issuer: 'https://token.actions.githubusercontent.com'
+    subject: 'repo:${githubRepo}:ref:refs/heads/main'
+    audiences: ['api://AzureADTokenExchange']
+  }
+}
+
+var contributorRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'b24988ac-6180-42a0-ab88-20f7382dd24c')
+
+resource ciCanDeploySite 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(staticWebApp.id, ciIdentity.id, contributorRoleId)
+  scope: staticWebApp
+  properties: {
+    roleDefinitionId: contributorRoleId
+    principalId: ciIdentity.properties.principalId
+    principalType: 'ServicePrincipal' // Avoids a failure while a new identity replicates.
+  }
+}
+
+resource ciCanDeployApi 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(functionApp.id, ciIdentity.id, contributorRoleId)
+  scope: functionApp
+  properties: {
+    roleDefinitionId: contributorRoleId
+    principalId: ciIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
 output staticSiteName string = staticWebApp.name
 output functionAppName string = functionApp.name
 output functionAppHostname string = functionApp.properties.defaultHostName
+output ciClientId string = ciIdentity.properties.clientId

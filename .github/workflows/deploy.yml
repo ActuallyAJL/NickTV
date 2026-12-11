@@ -1,0 +1,78 @@
+name: Deploy
+
+# Deploys the front end to stapp-nicktv-prod and api/ to func-nicktv-prod-001 on every push
+# to main. Signs in to Azure with OIDC as id-nicktv-github-prod (infra/main.bicep), which may
+# deploy to those two resources only; GitHub stores no Azure credentials.
+# scripts/deployAzure.ps1 sets the three AZURE_* secrets (IDs only).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write # OIDC token for azure/login
+  contents: read
+
+concurrency: deploy-prod
+
+env:
+  RESOURCE_GROUP: rg-nicktv-prod
+  STATIC_WEB_APP: stapp-nicktv-prod
+  FUNCTION_APP: func-nicktv-prod-001
+
+jobs:
+  web:
+    name: Front end
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Look up deploy token and API URL
+        id: azure
+        run: |
+          token=$(az staticwebapp secrets list --name "$STATIC_WEB_APP" --resource-group "$RESOURCE_GROUP" --query properties.apiKey -o tsv)
+          echo "::add-mask::$token"
+          echo "token=$token" >> "$GITHUB_OUTPUT"
+          host=$(az functionapp show --name "$FUNCTION_APP" --resource-group "$RESOURCE_GROUP" --query defaultHostName -o tsv)
+          echo "api_base=https://$host/api" >> "$GITHUB_OUTPUT"
+      - name: Build and upload
+        uses: Azure/static-web-apps-deploy@v1
+        env:
+          # CRA bakes REACT_APP_* into the public bundle at build time, so they're set here.
+          REACT_APP_DISCORD_CLIENT_ID: ${{ secrets.REACT_APP_DISCORD_CLIENT_ID }}
+          REACT_APP_API_BASE: ${{ steps.azure.outputs.api_base }}
+          # Plex (optional, for the on-demand library — same build-time pattern):
+          # REACT_APP_PLEX_URL: ${{ secrets.REACT_APP_PLEX_URL }}
+          # REACT_APP_PLEX_TOKEN: ${{ secrets.REACT_APP_PLEX_TOKEN }}
+          # REACT_APP_MOVIE_LIB_ID: ${{ secrets.REACT_APP_MOVIE_LIB_ID }}
+        with:
+          azure_static_web_apps_api_token: ${{ steps.azure.outputs.token }}
+          action: upload
+          app_location: /
+          api_location: "" # The API deploys to the standalone Function App (job below).
+          output_location: build
+
+  api:
+    name: API
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+        working-directory: api
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy to Azure Functions
+        uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ env.FUNCTION_APP }}
+          package: api
