@@ -158,25 +158,17 @@ vite.config.ts.timestamp-*
 .nx/migrate-runs
 
 # ===== This repo (after the template, so these win) =====
-# Create React App
-/build
-.pnp.js
+# Vite
+dist/
+dev-dist/
+*.local
 
-# .env holds build settings only and the deploy needs it. Secrets go in .env.local (ignored).
-!.env
-!.env.local.example
+# Functions: local settings hold the Discord secret
+local.settings.json
 
-*.mp4
-
-# json-server data (dev-only; real data lives in Azure Table Storage)
-database.json
-
-# Azurite (local Azure Storage emulator for Functions dev)
-AzuriteConfig
-__azurite_db_*.json
-__blobstorage__/
-__queuestorage__/
-.azurite/
+# SWA CLI
+.swa/
+swa-cli.config.json
 
 # Private notes
 CLAUDE.md

@@ -1,22 +1,23 @@
 <#
 .SYNOPSIS
-  Deploys NickTV's Azure infrastructure (infra/main.bicep), re-applies its secrets, and
-  sets the GitHub values CI signs in with.
+  Deploys NickTV's Azure infrastructure (infra/main.bicep), its app settings, and the GitHub
+  values CI signs in with.
   Code deploys only through GitHub Actions (.github/workflows/deploy.yml) on push to main.
-  There is no local code deploy: CRA would bake .env.local into the public bundle.
-  The resource group rg-nicktv-prod must already exist (the root deployment in
-  ../deployment creates it); this script refuses to run otherwise.
 
-  Secrets come from the local SecretStore vault 'LeisureLabs':
-    NickTvDiscordClientId, NickTvDiscordClientSecret
+  Runs on its own, or from the root deployment (../deployment/deployAzure.ps1). On its own it
+  creates the resource group if needed, but the shared DNS zone (rg-shared-prod) must exist.
+
+  Discord values come from the local SecretStore vault 'LeisureLabs':
+    NickTvDiscordClientId, NickTvDiscordClientSecret, NickTvDiscordGuildId
 
 .EXAMPLE
-  ./scripts/deployAzure.ps1             # infra + secrets + GitHub values
+  ./scripts/deployAzure.ps1             # everything
   ./scripts/deployAzure.ps1 -SkipBicep  # root already deployed the Bicep; do the rest
 #>
 param(
   [switch]$SkipBicep,
   [string]$Subscription = 'Leisure_Labs',
+  [string]$Location = 'eastus2',
   [string]$Repo = 'ActuallyAJL/NickTV',
   [string]$GitHubUser = 'ActuallyAJL',
   [string]$Vault = 'LeisureLabs'
@@ -30,30 +31,42 @@ $deployment = 'nicktv-infra-prod'   # Same name the root deployment uses for thi
 
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
+  # Read first, so a missing value stops the script before it changes anything.
+  $discord = @{
+    DISCORD_CLIENT_ID     = Get-Secret -Vault $Vault -Name NickTvDiscordClientId -AsPlainText
+    DISCORD_CLIENT_SECRET = Get-Secret -Vault $Vault -Name NickTvDiscordClientSecret -AsPlainText
+    DISCORD_GUILD_ID      = Get-Secret -Vault $Vault -Name NickTvDiscordGuildId -AsPlainText
+  }
+
   az account set --subscription $Subscription
   az account get-access-token --query expiresOn -o tsv *> $null
   if ($LASTEXITCODE -ne 0) {
     throw "Azure CLI sign-in is missing or expired. Run 'az login', then re-run."
   }
-  if ((az group exists --name $rg) -ne 'true') {
-    throw "Resource group $rg doesn't exist. Run ../deployment/deployAzure.ps1 first."
-  }
 
   if (-not $SkipBicep) {
+    if ((az group exists --name $rg) -ne 'true') {
+      Write-Host "==> Creating resource group $rg" -ForegroundColor Cyan
+      az group create --name $rg --location $Location -o none
+    }
     Write-Host '==> Deploying infrastructure (infra/main.bicep)' -ForegroundColor Cyan
     az deployment group create --resource-group $rg --name $deployment `
       --template-file infra/main.bicep -o none
   }
   $out = az deployment group show --resource-group $rg --name $deployment `
     --query properties.outputs -o json | ConvertFrom-Json
-  $func = $out.functionAppName.value
+  $site = $out.staticSiteName.value
 
-  # Bicep replaces the Function App's settings wholesale, so re-apply the secrets every time.
-  Write-Host '==> Applying Discord settings from the SecretStore vault' -ForegroundColor Cyan
-  $id = Get-Secret -Vault $Vault -Name NickTvDiscordClientId -AsPlainText
-  $secret = Get-Secret -Vault $Vault -Name NickTvDiscordClientSecret -AsPlainText
-  az functionapp config appsettings set --resource-group $rg --name $func -o none `
-    --settings "DISCORD_CLIENT_ID=$id" "DISCORD_CLIENT_SECRET=$secret"
+  # Settings are never printed or written to disk. SESSION_SECRET signs the session cookies; it
+  # is created once, because replacing it signs everyone out.
+  Write-Host '==> Applying app settings' -ForegroundColor Cyan
+  $current = (az staticwebapp appsettings list --name $site --resource-group $rg -o json | ConvertFrom-Json).properties
+  $settings = @($discord.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" })
+  $settings += "SITE_URL=$($out.url.value)"
+  if (-not $current.SESSION_SECRET) {
+    $settings += "SESSION_SECRET=$([Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)))"
+  }
+  az staticwebapp appsettings set --name $site --resource-group $rg --setting-names @settings -o none
 
   # CI signs in with OIDC as id-nicktv-github-prod, so GitHub holds only IDs (as secrets,
   # purely to mask them in public logs). Values are piped to gh so they never hit a command line.
@@ -67,7 +80,7 @@ try {
     Remove-Item Env:GH_TOKEN -ErrorAction SilentlyContinue
   }
 
-  Write-Host "==> NickTV infra ready. Code deploys via GitHub Actions on push to main." -ForegroundColor Green
+  Write-Host "==> NickTV: $($out.url.value) (code deploys from GitHub Actions on push to main)" -ForegroundColor Green
 } finally {
   Pop-Location
 }

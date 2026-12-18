@@ -1,0 +1,93 @@
+/* Same layout and type as the other Leisure Labs placeholder pages, over TV static. */
+:root {
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: #000;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root { height: 100%; margin: 0; }
+
+.soon {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+  text-align: center;
+  color: white;
+  background: #000 url("/static.webp") center / cover;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .soon { background-image: none; }
+}
+
+.soon h1 {
+  margin: 0;
+  font-size: clamp(32px, 8vw, 64px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-shadow: 0 2px 12px rgb(0 0 0 / 0.4);
+}
+
+.soon-app {
+  margin: 0;
+  max-width: 30em;
+  font-size: clamp(15px, 2.5vw, 18px);
+  opacity: 0.8;
+}
+
+.soon-home {
+  margin-top: 16px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.14);
+  backdrop-filter: blur(24px) saturate(1.4);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  color: white;
+  font-size: 14px;
+  text-decoration: none;
+}
+.soon-home:hover { background: rgb(255 255 255 / 0.22); }
+
+.soon-user {
+  margin: 16px 0 0;
+  font-size: 13px;
+  color: rgb(255 255 255 / 0.7);
+}
+.soon-user button {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: white;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.discord {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 12px 22px;
+  border-radius: 999px;
+  background: #5865f2; /* Discord's brand color. */
+  color: white;
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.discord:hover { background: #4752c4; }
+.discord svg { width: 24px; height: 24px; }
+
+.soon-home:focus-visible,
+.soon-user button:focus-visible,
+.discord:focus-visible {
+  outline: 2px solid #c4b5fd;
+  outline-offset: 3px;
+}

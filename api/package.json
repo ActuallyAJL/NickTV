@@ -1,15 +1,13 @@
 {
-  "name": "nicktv-api",
-  "version": "1.0.0",
-  "description": "Azure Functions API for NickTV (users, favorites, reviews) backed by Azure Table Storage. Replaces the dev-only json-server.",
+  "name": "leisure-labs-nicktv-api",
   "private": true,
+  "version": "0.1.0",
+  "type": "module",
   "main": "src/functions/*.js",
   "scripts": {
-    "start": "func start",
-    "seed": "node seed.js"
+    "test": "node --test \"test/*.test.js\""
   },
   "dependencies": {
-    "@azure/data-tables": "^13.2.2",
-    "@azure/functions": "^4.5.0"
+    "@azure/functions": "^4.17.1"
   }
 }
