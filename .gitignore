@@ -163,8 +163,9 @@ dist/
 dev-dist/
 *.local
 
-# Functions: local settings hold the Discord secret
+# Local settings hold secrets, such as the Discord one
 local.settings.json
+*.local.json
 
 # SWA CLI
 .swa/
