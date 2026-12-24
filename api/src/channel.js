@@ -9,7 +9,7 @@ import { GUIDE, onAt, openStore, programsBetween, topUp } from "./schedule.js";
 const LEAD = 2000;
 
 const stores = new Map();
-const storeFor = (settings) => {
+export const scheduleStore = (settings) => {
   if (!stores.has(settings.TABLE_STORAGE)) stores.set(settings.TABLE_STORAGE, openStore(settings.TABLE_STORAGE));
   return stores.get(settings.TABLE_STORAGE);
 };
@@ -21,7 +21,7 @@ const storeFor = (settings) => {
  * the schedule, as watching is what keeps it going.
  */
 export async function tuneIn(request, settings, log, deps = {}) {
-  const { fetch = globalThis.fetch, random = Math.random, clock = Date.now, store = storeFor(settings) } = deps;
+  const { fetch = globalThis.fetch, random = Math.random, clock = Date.now, store = scheduleStore(settings) } = deps;
   const session = getSession(request, settings);
   if (!session) return { status: 401, jsonBody: { error: "signed-out" } };
   const clientId = getDeviceId(request) ?? randomUUID();
@@ -47,7 +47,7 @@ export async function tuneIn(request, settings, log, deps = {}) {
 
 /** GET /api/channel/guide → { now, programs: [{ title, subtitle, start, end }] } for the next 24 hours. */
 export async function guide(request, settings, log, deps = {}) {
-  const { clock = Date.now, store = storeFor(settings) } = deps;
+  const { clock = Date.now, store = scheduleStore(settings) } = deps;
   if (!getSession(request, settings)) return { status: 401, jsonBody: { error: "signed-out" } };
   const now = clock();
   const programs = (await programsBetween(store, now, now + GUIDE)).map(({ title, subtitle, start, end }) => ({

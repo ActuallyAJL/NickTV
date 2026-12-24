@@ -1,6 +1,7 @@
 import Hls from "hls.js/light"; // Plain HLS only: no DRM, subtitles tracks or ads.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { User } from "./auth";
+import Chat, { useChat } from "./Chat";
 import Guide from "./Guide";
 
 /** What's on: times in ms by the server's clock (`now` was its time when it answered), and a
@@ -52,7 +53,8 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
   const [muted, setMuted] = useState(false);
   const [needsTap, setNeedsTap] = useState(false); // The browser blocked sound until a click.
   const [showBar, setShowBar] = useState(true);
-  const [guideOpen, setGuideOpen] = useState(false);
+  const [panel, setPanel] = useState<"schedule" | "chat" | null>(null); // One at a time.
+  const chat = useChat(panel === "chat");
 
   // Each mount gets its own run number, so a retry left over from an earlier mount (React mounts
   // twice in development) stops instead of tuning in alongside the new one.
@@ -224,10 +226,10 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
   }, []);
 
   const quiet = muted || needsTap || volume === 0;
-  const closeGuide = useCallback(() => setGuideOpen(false), []);
+  const closePanel = useCallback(() => setPanel(null), []);
 
   return (
-    <main className={`tv${showBar || guideOpen ? "" : " tv-idle"}`}>
+    <main className={`tv${showBar || panel ? "" : " tv-idle"}`}>
       <video
         ref={video}
         className="tv-picture"
@@ -293,7 +295,23 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
             aria-label="Volume"
           />
         </div>
-        <button className="tv-guide-button" onClick={() => setGuideOpen(!guideOpen)} aria-expanded={guideOpen}>
+        <button
+          className="tv-guide-button"
+          onClick={() => setPanel(panel === "chat" ? null : "chat")}
+          aria-expanded={panel === "chat"}
+        >
+          Chat
+          {chat.unseen > 0 && (
+            <span className="tv-unseen" aria-label={`${chat.unseen} new`}>
+              {chat.unseen > 99 ? "99+" : chat.unseen}
+            </span>
+          )}
+        </button>
+        <button
+          className="tv-guide-button"
+          onClick={() => setPanel(panel === "schedule" ? null : "schedule")}
+          aria-expanded={panel === "schedule"}
+        >
           Schedule
         </button>
         <p className="tv-user">
@@ -301,7 +319,8 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
         </p>
       </div>
 
-      {guideOpen && <Guide onClose={closeGuide} />}
+      {panel === "schedule" && <Guide onClose={closePanel} />}
+      {panel === "chat" && <Chat messages={chat.messages} send={chat.send} onClose={closePanel} />}
     </main>
   );
 }

@@ -46,14 +46,14 @@ export default function Guide({ onClose }: { onClose: () => void }) {
   let lastDay = today;
 
   return (
-    <aside className="tv-guide" aria-label="Schedule" tabIndex={-1} ref={panel}>
+    <aside className="tv-panel tv-guide" aria-label="Schedule" tabIndex={-1} ref={panel}>
       <header>
         <h2>Schedule</h2>
         <button onClick={onClose} aria-label="Close the schedule">
           ✕
         </button>
       </header>
-      {!guide && <p className="tv-guide-note">{failed ? "Couldn't load the schedule." : "Loading…"}</p>}
+      {!guide && <p className="tv-panel-note">{failed ? "Couldn't load the schedule." : "Loading…"}</p>}
       {guide && (
         <ol>
           {guide.programs.map((p) => {

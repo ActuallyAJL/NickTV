@@ -3,8 +3,9 @@
 A [Leisure Labs](https://leisurelabs.org) app: one TV channel, fed from a Plex server, that plays
 the same thing at the same moment for everyone watching. Members only.
 
-For now it plays a random movie or episode from the server, one after another, with only a volume
-control: no pause, seeking or skipping (TypeScript, React, Vite, behind Plex sign-in).
+It plays a shared schedule of movies and episodes from the server, with only a volume control (no
+pause, seeking or skipping), a Schedule panel for the next 24 hours, and a chat (TypeScript, React,
+Vite, behind Plex sign-in).
 [PLAN.md](PLAN.md) has the roadmap. The earlier app, a Plex library browser called Remote-Watch, is
 in the git history.
 
@@ -39,6 +40,14 @@ server's settings. Each sign-in asks Plex for the server's current HTTPS address
 (a `*.plex.direct` name), so a changing home IP address is fine; someone signed in before a change
 has to sign in again. Plex's relay is never used: it is too slow for video. Firefox has no HLS of
 its own and Plex won't let other sites' scripts read its streams, so Firefox can't play it.
+
+## Chat
+
+`POST /api/chat` stores a message in the `chat` table; the server stamps who sent it, what was on
+and how far into it. Static Web Apps' functions can't keep a connection open, so the page asks
+`GET /api/chat?since=…` for new messages every 3 seconds while the chat is open and every 15
+while it's closed (for the count on its button), and not at all in a hidden tab. Arriving shows the
+last 50 messages from the past 6 hours. Messages are kept; nothing deletes them yet.
 
 The page itself is public and holds nothing private. Anything that is must come from an API that
 checks `getUser()` in [`api/src/auth.js`](api/src/auth.js).

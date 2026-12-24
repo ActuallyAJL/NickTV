@@ -3,7 +3,7 @@
 // (../deployment/main.bicep). App settings, including secrets, are set by the script, never here.
 //
 // One Static Web App (Free) holds both the site and its API (api/, managed functions), and one
-// storage account holds the schedule.
+// storage account holds the schedule and the chat.
 
 @description('Region for the Static Web App and the CI identity.')
 param location string = 'eastus2'
@@ -28,8 +28,8 @@ resource site 'Microsoft.Web/staticSites@2024-04-01' = {
   properties: {}
 }
 
-// The channel's schedule (api/src/schedule.js). The API reaches it with a connection string, which
-// the script puts in the app settings as TABLE_STORAGE.
+// The channel's schedule (api/src/schedule.js) and chat (api/src/chat.js). The API reaches them with a
+// connection string, which the script puts in the app settings as TABLE_STORAGE.
 resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
   name: 'stnicktvprod'
   location: location
@@ -47,6 +47,11 @@ resource tableService 'Microsoft.Storage/storageAccounts/tableServices@2023-05-0
 resource schedule 'Microsoft.Storage/storageAccounts/tableServices/tables@2023-05-01' = {
   parent: tableService
   name: 'schedule'
+}
+
+resource chat 'Microsoft.Storage/storageAccounts/tableServices/tables@2023-05-01' = {
+  parent: tableService
+  name: 'chat'
 }
 
 // CNAME in the shared zone (another resource group), hence a module.

@@ -79,8 +79,13 @@ or may not come back as a second mode.
 
 ## Phase 5 — Live chat
 
-- [ ] Messages stored with their stamps. Static Web Apps APIs can't hold a live connection, so choose
-      between Azure Web PubSub's free tier and asking for new messages every few seconds
+- [x] Messages stored with their stamps (name, what was on, how far in), filled in by the server
+- [x] Asking for new messages every few seconds (3 s with the chat open, 15 s closed), as Static Web
+      Apps can't hold a live connection. Costs nothing extra; Azure Web PubSub's free tier is the next
+      step if it feels slow
+- [x] Chat panel over the picture, with a count of new messages on its button
+- [ ] Deployed: the `chat` table in Azure (the API also makes it on first use)
+- [ ] Limit how fast one person can post
 
 ---
 
