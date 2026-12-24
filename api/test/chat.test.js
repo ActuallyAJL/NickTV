@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { FIRST, HISTORY, LONGEST, memoryChat, postChat, readChat } from "../src/chat.js";
+import { FIRST, HISTORY, LONGEST, memoryChat, postChat, readChat, BURST, BURST_MS, SUSTAINED, SUSTAINED_MS } from "../src/chat.js";
 import { memoryStore } from "../src/schedule.js";
 import { createToken } from "../src/tokens.js";
 
@@ -145,7 +145,8 @@ test("arriving shows the last 50 from the past 6 hours", async () => {
   await postChat(request({ body: { text: "too old" } }), settings, quiet, deps);
   for (let n = 0; n < FIRST + 5; n++) {
     now = T0 - 60_000 + n;
-    await postChat(request({ body: { text: `m${n}` } }), settings, quiet, deps);
+    const someone = sessionFor(String(100 + n), `Viewer ${n}`); // Many people, as one may only send a few at once.
+    await postChat(request({ session: someone, body: { text: `m${n}` } }), settings, quiet, deps);
   }
   now = T0;
   const texts = (await readChat(request(), settings, quiet, deps)).jsonBody.messages.map((m) => m.text);
@@ -155,4 +156,32 @@ test("arriving shows the last 50 from the past 6 hours", async () => {
   // Nor can since reach further back.
   const back = (await readChat(request({ query: { since: "0" } }), settings, quiet, deps)).jsonBody.messages;
   assert.ok(!back.some((m) => m.text === "too old"));
+});
+
+test("one person can't flood the chat, and others can still talk", async () => {
+  let now = T0;
+  const deps = { store: memoryChat(), schedule: memoryStore(), clock: () => now };
+  const send = (session) => postChat(request({ session, body: { text: "hi" } }), settings, quiet, deps);
+
+  for (let i = 0; i < BURST; i++, now += 100) assert.equal((await send()).status, 201);
+  const refused = await send();
+  assert.equal(refused.status, 429);
+  assert.equal(refused.jsonBody.error, "too-fast");
+  assert.ok(refused.jsonBody.wait > 0 && refused.jsonBody.wait <= BURST_MS / 1000);
+  assert.equal(refused.headers["retry-after"], String(refused.jsonBody.wait));
+  assert.equal((await send(AJ)).status, 201, "someone else isn't held up");
+
+  now += refused.jsonBody.wait * 1000;
+  assert.equal((await send()).status, 201, "free again once the wait is over");
+
+  // A steady stream, just under the burst limit, is still capped over two minutes.
+  let sent = BURST + 1;
+  while (sent < SUSTAINED) {
+    now += BURST_MS / BURST + 1;
+    if ((await send()).status === 201) sent++;
+  }
+  now += BURST_MS / BURST + 1;
+  const capped = await send();
+  assert.equal(capped.status, 429);
+  assert.ok(capped.jsonBody.wait > BURST_MS / 1000 && capped.jsonBody.wait <= SUSTAINED_MS / 1000);
 });

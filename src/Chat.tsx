@@ -29,6 +29,13 @@ const OPEN_MS = 3000; // How often to ask for new messages while the chat is ope
 const CLOSED_MS = 15_000; // ...and while it's closed, for the count on the button.
 const OVERLAP_MS = 5000; // Asks again from a little before the newest, as two posted at once can land out of order.
 
+/** Sending too fast: the server says how many seconds to wait. */
+export class TooFast extends Error {
+  constructor(readonly wait: number) {
+    super("too-fast");
+  }
+}
+
 async function fetchMessages(since: number | null): Promise<{ messages: Message[]; pictures: string | null }> {
   const res = await fetch(since === null ? "/api/chat" : `/api/chat?since=${since}`, { cache: "no-store" });
   if (res.status === 401) location.reload(); // The session ended: back to the sign-in page.
@@ -92,6 +99,7 @@ export function useChat(open: boolean) {
         body: JSON.stringify({ text, ...where }),
       });
       if (res.status === 401) location.reload();
+      if (res.status === 429) throw new TooFast((await res.json().catch(() => null))?.wait ?? 5);
       if (!res.ok) throw new Error(`/api/chat: ${res.status}`);
       add([await res.json()]);
     },
@@ -126,7 +134,7 @@ export default function Chat({
 }) {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null); // Why the last send failed.
   const list = useRef<HTMLOListElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const atBottom = useRef(true);
@@ -152,11 +160,15 @@ export default function Chat({
     try {
       await send(text);
       setDraft("");
-      setFailed(false);
+      setFailed(null);
       atBottom.current = true;
     } catch (err) {
-      console.error(err);
-      setFailed(true);
+      if (err instanceof TooFast) {
+        setFailed(`Slow down a little: you can send again in ${err.wait} s.`); // The draft stays.
+      } else {
+        console.error(err);
+        setFailed("Couldn't send that. Try again.");
+      }
     } finally {
       setSending(false);
       input.current?.focus();
@@ -194,7 +206,7 @@ export default function Chat({
         ))}
       </ol>
       <form onSubmit={submit}>
-        {failed && <p className="tv-chat-failed">Couldn't send that. Try again.</p>}
+        {failed && <p className="tv-chat-failed" role="alert">{failed}</p>}
         <input
           ref={input}
           value={draft}

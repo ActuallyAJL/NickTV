@@ -110,7 +110,7 @@ or may not come back as a second mode.
       step if it feels slow
 - [x] Chat panel over the picture, with a count of new messages on its button
 - [x] Deployed: the `chat` table in Azure (the API also makes it on first use)
-- [ ] Limit how fast one person can post
+- [x] Limit how fast one person can post: 5 in 10 s and 20 in 2 min, counted from the chat table
 
 ## Phase 6 — Pictures
 

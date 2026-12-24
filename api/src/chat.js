@@ -13,6 +13,23 @@ export const FIRST = 50; // At most this many messages on arriving.
 export const MOST = 200; // At most this many in one answer.
 const BEHIND = 3_600_000; // A viewer's picture may be this far behind the schedule (ms)...
 const AHEAD = 60_000; // ...or this far ahead, and still count.
+// Each person may send at most BURST messages in any BURST_MS, and SUSTAINED in any SUSTAINED_MS:
+// plenty for a conversation, too few to flood it. Counted from the chat table itself, so it holds
+// however many copies of the API are running.
+export const BURST = 5;
+export const BURST_MS = 10_000;
+export const SUSTAINED = 20;
+export const SUSTAINED_MS = 120_000;
+
+/** Seconds until `userId` may send again, or 0. */
+async function waitFor(store, userId, at) {
+  const theirs = (await store.since(at - SUSTAINED_MS)).filter((m) => m.userId === userId).map((m) => m.at);
+  const free = (count, span) => {
+    const recent = theirs.filter((t) => t > at - span).sort((a, b) => a - b);
+    return recent.length < count ? 0 : recent[recent.length - count] + span - at;
+  };
+  return Math.ceil(Math.max(free(BURST, BURST_MS), free(SUSTAINED, SUSTAINED_MS)) / 1000);
+}
 
 const stores = new Map();
 const chatStoreFor = (settings) => {
@@ -63,7 +80,8 @@ export async function readChat(request, settings, log, deps = {}) {
  * and `position` (seconds into it) say where the sender's own picture was, which may lag the
  * schedule. The server takes them only if that program is in the schedule, around now, and the
  * position falls inside it; otherwise it uses what the schedule has on. Either way the title,
- * season and episode come from the schedule and the name from the session.
+ * season and episode come from the schedule and the name from the session. Too many at once →
+ * 429 { error: "too-fast", wait } (seconds), with Retry-After.
  */
 export async function postChat(request, settings, log, deps = {}) {
   const { clock = Date.now, store = chatStoreFor(settings), schedule = scheduleStore(settings) } = deps;
@@ -79,6 +97,10 @@ export async function postChat(request, settings, log, deps = {}) {
   if (text.length > LONGEST) return { status: 400, jsonBody: { error: "too-long" } };
 
   const at = clock();
+  const wait = await waitFor(store, session.id, at);
+  if (wait > 0) {
+    return { status: 429, headers: { "retry-after": String(wait) }, jsonBody: { error: "too-fast", wait } };
+  }
   const where = (await watching(schedule, body, at)) ?? (await scheduled(schedule, at));
   const { season, episode } = where ? episodeOf(where.program) : { season: null, episode: null };
   const message = {
