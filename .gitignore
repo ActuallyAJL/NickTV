@@ -179,3 +179,7 @@ CLAUDE.md
 Thumbs.db
 desktop.ini
 .idea/
+
+# Compiled copies tsc writes next to the sources: Vite would pick them over the .ts files
+src/**/*.js
+vite.config.js
