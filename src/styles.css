@@ -146,6 +146,7 @@ html, body, #root { height: 100%; margin: 0; }
   padding: 48px 24px max(20px, env(safe-area-inset-bottom));
   background: linear-gradient(transparent, rgb(0 0 0 / 0.75));
   transition: opacity 0.3s;
+  z-index: 1; /* Over the schedule, so the volume stays in reach. */
 }
 .tv-idle .tv-bar { opacity: 0; }
 
@@ -194,7 +195,94 @@ html, body, #root { height: 100%; margin: 0; }
   cursor: pointer;
 }
 
+.tv-guide-button {
+  padding: 6px 14px;
+  border: 1px solid rgb(255 255 255 / 0.4);
+  border-radius: 999px;
+  background: none;
+  color: white;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.tv-guide-button:hover,
+.tv-guide-button[aria-expanded="true"] { background: rgb(255 255 255 / 0.15); }
+
+/* The schedule: a panel down the right, over the picture. */
+.tv-guide {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: min(380px, 100%);
+  display: flex;
+  flex-direction: column;
+  background: rgb(0 0 0 / 0.75);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  outline: none;
+}
+.tv-guide header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: max(16px, env(safe-area-inset-top)) 20px 12px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.15);
+}
+.tv-guide h2 { margin: 0; font-size: 18px; }
+.tv-guide header button {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: white;
+  font-size: 18px;
+  cursor: pointer;
+}
+.tv-guide header button:hover { background: rgb(255 255 255 / 0.15); }
+.tv-guide ol {
+  flex: 1;
+  overflow-y: auto;
+  margin: 0;
+  padding: 8px 0 140px; /* Room to scroll the last programs up past the bar. */
+  list-style: none;
+}
+.tv-guide li {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 4px 12px;
+  padding: 10px 20px;
+}
+.tv-guide h3 {
+  grid-column: 1 / -1;
+  margin: 8px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: rgb(255 255 255 / 0.6);
+}
+.tv-guide time { font-size: 14px; color: rgb(255 255 255 / 0.7); font-variant-numeric: tabular-nums; }
+.tv-guide li div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tv-guide strong { font-size: 15px; }
+.tv-guide span { font-size: 13px; opacity: 0.75; }
+.tv-guide-on { background: rgb(229 160 13 / 0.18); }
+.tv-guide-on time { color: #e5a00d; font-weight: 600; }
+.tv-guide progress {
+  width: 100%;
+  height: 3px;
+  margin-top: 6px;
+  appearance: none;
+  border: 0;
+  background: rgb(255 255 255 / 0.2);
+  accent-color: #e5a00d;
+}
+.tv-guide progress::-webkit-progress-bar { background: rgb(255 255 255 / 0.2); }
+.tv-guide progress::-webkit-progress-value { background: #e5a00d; }
+.tv-guide progress::-moz-progress-bar { background: #e5a00d; }
+.tv-guide-note { padding: 20px; margin: 0; opacity: 0.8; }
+
 .tv-sound:focus-visible,
+.tv-guide-button:focus-visible,
+.tv-guide header button:focus-visible,
 .tv-volume button:focus-visible,
 .tv-volume input:focus-visible,
 .tv-user button:focus-visible {

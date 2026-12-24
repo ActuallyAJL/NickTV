@@ -60,20 +60,22 @@ or may not come back as a second mode.
       only one may win (one transaction per top-up, guarded by the tail row's ETag; checked against
       Azurite with eight at once)
 - [x] "What's on now" (tune-in) and the next-24-hours guide (`/api/channel/guide`, API only)
-- [ ] Deployed: storage account created, `TABLE_STORAGE` set
-- [ ] The guide on the page
-- [ ] Switch to the brother's server: his IDs in the vault, deploy, and empty the `schedule` table at the
-      same time (it holds this server's items); everyone signs in again
+- [x] Deployed: storage account created, `TABLE_STORAGE` set
+- [x] The guide on the page: a Schedule panel over the picture
+- [x] Switch to the brother's server: his IDs in the vault, deployed with a new, empty `schedule`
+      table; sessions name their server, so everyone signed in again
 - [ ] Admin page to edit the schedule
 
 ## Phase 4 — The synced player
 
 - [x] A simple player first: a random movie or episode, then another when it ends; volume is the
       only control. Arriving starts partway through. Each viewer gets their own random pick
-- [x] Formats browsers can't play: Plex converts everything to HLS while streaming
+- [x] Formats browsers can't play: Plex converts everything to HLS while streaming, at 720p, and the
+      player stops each conversion when it moves on (they piled up on the server and stalled it)
 - [x] Play from the schedule instead, so everyone sees the same thing
 - [x] Join at the live position; correct drift against the server's clock (move on at the scheduled
-      end; tune in again when more than 10 s behind, at most once a minute)
+      end, or when the stream ends, as it starts a few seconds late; tune in again when it stalls more
+      than 10 s further behind, at most once a minute)
 
 ## Phase 5 — Live chat
 

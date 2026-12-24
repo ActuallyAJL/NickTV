@@ -15,9 +15,10 @@ const storeFor = (settings) => {
 };
 
 /**
- * GET /api/channel/tune-in → { title, subtitle, start, end, offset, now, url }: what's on, when it
- * started and ends (ms since 1970, by the server's clock, which `now` gives), and an HLS stream of it
- * already `offset` seconds in. Also tops up the schedule, as watching is what keeps it going.
+ * GET /api/channel/tune-in → { title, subtitle, start, end, offset, now, url, stop }: what's on, when
+ * it started and ends (ms since 1970, by the server's clock, which `now` gives), an HLS stream of it
+ * already `offset` seconds in, and the address that ends that stream on the Plex server. Also tops up
+ * the schedule, as watching is what keeps it going.
  */
 export async function tuneIn(request, settings, log, deps = {}) {
   const { fetch = globalThis.fetch, random = Math.random, clock = Date.now, store = storeFor(settings) } = deps;
@@ -35,9 +36,9 @@ export async function tuneIn(request, settings, log, deps = {}) {
 
     const offset = Math.max(0, Math.floor((now - on.start) / 1000));
     const stream = { item: on.item, offset, session: randomUUID() };
-    const url = await startStream(server, clientId, session.plexToken, stream, fetch);
+    const { url, stop } = await startStream(server, clientId, session.plexToken, stream, fetch);
     const { title, subtitle, start, end } = on;
-    return { status: 200, jsonBody: { title, subtitle, start, end, offset, now, url } };
+    return { status: 200, jsonBody: { title, subtitle, start, end, offset, now, url, stop } };
   } catch (err) {
     log(err.message);
     return { status: 502, jsonBody: { error: "failed" } };

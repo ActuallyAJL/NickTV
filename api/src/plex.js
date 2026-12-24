@@ -125,6 +125,10 @@ export async function pickRandomItems(server, clientId, token, count, fetch = gl
  * Asks the server to prepare a stream of `item` from `offset` seconds, converted to what browsers
  * play (HLS, H.264), and returns its address. `session` names this stream to the server.
  */
+// What the server converts to when it has to (it does for HEVC, which browsers' HLS can't play):
+// 720p keeps the conversion light for the server and the stream light on its upload.
+const STREAM_QUALITY = { videoResolution: "1280x720", maxVideoBitrate: "4000", videoQuality: "100" };
+
 export async function startStream(server, clientId, token, { item, offset, session }, fetch = globalThis.fetch) {
   const params = new URLSearchParams({
     path: `/library/metadata/${item}`,
@@ -136,6 +140,7 @@ export async function startStream(server, clientId, token, { item, offset, sessi
     directStream: "1",
     directStreamAudio: "1",
     offset: String(offset),
+    ...STREAM_QUALITY,
     session,
     "X-Plex-Session-Identifier": session,
     "X-Plex-Platform": "Chrome", // Picks the server's profile for what a browser can play.
@@ -145,5 +150,7 @@ export async function startStream(server, clientId, token, { item, offset, sessi
   const transcode = `${server}/video/:/transcode/universal`;
   await call(fetch, `${transcode}/decision?${params}`, { clientId, token });
   params.set("X-Plex-Token", token); // The player fetches the stream itself, so it has to carry it.
-  return `${transcode}/start.m3u8?${params}`;
+  const done = new URLSearchParams({ session, "X-Plex-Client-Identifier": clientId, "X-Plex-Token": token });
+  // `stop` ends the server's conversion when the player moves on, so they don't pile up.
+  return { url: `${transcode}/start.m3u8?${params}`, stop: `${transcode}/stop?${done}` };
 }

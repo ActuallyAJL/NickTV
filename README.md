@@ -29,9 +29,12 @@ that only succeeds if nobody else's got there first. With nothing on (the first 
 week with nobody watching), it starts partway through something, as if it had been on for a while.
 
 Tune-in returns what's on, when it started and ends, and the address of an HLS stream of it from the
-right point. The browser streams straight from Plex, with its own HLS player (Safari, Chrome, Edge),
-moves on when the schedule says, and tunes in again if it falls more than 10 seconds behind.
-`/api/channel/guide` lists the next 24 hours, and no further. The server must be reachable from both the API and every viewer: turn on **Remote Access** in the
+right point. The browser streams straight from Plex, with its own HLS player (Safari, Chrome, Edge):
+the video never passes through Azure. Plex converts what browsers can't play (HEVC, for one) to 720p,
+to spare the server and its upload, and the player tells Plex to stop each stream when it moves on.
+A stream starts a few seconds behind the schedule while Plex gets going; the player keeps that lag,
+moves on when the stream ends, and tunes in again if it stalls more than 10 seconds further.
+The **Schedule** button shows the next 24 hours (`/api/channel/guide`), and no further. The server must be reachable from both the API and every viewer: turn on **Remote Access** in the
 server's settings. Each sign-in asks Plex for the server's current HTTPS address on the internet
 (a `*.plex.direct` name), so a changing home IP address is fine; someone signed in before a change
 has to sign in again. Plex's relay is never used: it is too slow for video. Firefox has no HLS of

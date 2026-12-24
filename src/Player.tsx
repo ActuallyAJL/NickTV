@@ -1,17 +1,32 @@
 import Hls from "hls.js/light"; // Plain HLS only: no DRM, subtitles tracks or ads.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { User } from "./auth";
+import Guide from "./Guide";
 
 /** What's on: times in ms by the server's clock (`now` was its time when it answered), and a
- * stream that starts `offset` seconds into the program. */
-type Program = { title: string; subtitle: string; start: number; end: number; offset: number; now: number; url: string };
+ * stream that starts `offset` seconds into the program, and the address that ends it on the server. */
+type Program = {
+  title: string;
+  subtitle: string;
+  start: number;
+  end: number;
+  offset: number;
+  now: number;
+  url: string;
+  stop: string;
+};
+
+// Tells Plex to stop converting a stream nobody is watching any more, or each tune-in would leave
+// one running on the server. Plex doesn't let this page read the answer, and it needn't.
+const stopStream = (p: Program) => fetch(p.stop, { mode: "no-cors", keepalive: true }).catch(() => {});
 
 const VOLUME_KEY = "nicktv-volume";
 const RETRY_MS = 5000;
 const IDLE_MS = 3000;
 const CHECK_MS = 5000; // How often to compare the picture with the schedule.
-const BEHIND_S = 10; // Further behind than this (buffering, a sleeping laptop) tunes in again...
+const BEHIND_S = 10; // Falling this much further behind (buffering, a sleeping laptop) tunes in again...
 const RETUNE_MS = 60_000; // ...but not more often than this.
+const LATE_MS = 30_000; // Moves on this long after the scheduled end if the stream hasn't ended.
 
 async function tuneIn(): Promise<Program> {
   const res = await fetch("/api/channel/tune-in", { cache: "no-store" });
@@ -37,6 +52,7 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
   const [muted, setMuted] = useState(false);
   const [needsTap, setNeedsTap] = useState(false); // The browser blocked sound until a click.
   const [showBar, setShowBar] = useState(true);
+  const [guideOpen, setGuideOpen] = useState(false);
 
   // Each mount gets its own run number, so a retry left over from an earlier mount (React mounts
   // twice in development) stops instead of tuning in alongside the new one.
@@ -90,6 +106,8 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
       });
 
     const mine = run.current;
+    const leave = () => stopStream(program); // Also when the tab closes.
+    window.addEventListener("pagehide", leave);
     const failed = (why: unknown) => {
       console.error("Stream failed", why);
       setTrouble(true);
@@ -108,6 +126,8 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
         el.removeEventListener("error", onError);
         el.removeAttribute("src");
         el.load();
+        window.removeEventListener("pagehide", leave);
+        leave();
       };
     }
     const hls = new Hls();
@@ -119,25 +139,35 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
     hls.loadSource(program.url);
     hls.attachMedia(el);
     hls.on(Hls.Events.MANIFEST_PARSED, start);
-    return () => hls.destroy();
+    return () => {
+      hls.destroy();
+      window.removeEventListener("pagehide", leave);
+      leave();
+    };
   }, [program, next]);
 
-  // Keep to the schedule: move on when it says the program ends (even if the picture is a little
-  // behind), and tune in again if the picture falls well behind where everyone else is.
+  // Keep to the schedule. A stream starts a few seconds behind everyone (Plex has to start
+  // converting it), so it moves on when its stream ends, which keeps the end of every program, or
+  // soon after the scheduled end if it doesn't. If the picture then falls well behind where it
+  // started, it has stalled: tune in again, back to where everyone is.
   useEffect(() => {
     const el = video.current;
     if (!el || !program) return;
     const serverNow = () => Date.now() + skew.current;
-    const ends = setTimeout(next, Math.max(0, program.end - serverNow()));
+    const ends = setTimeout(next, Math.max(0, program.end + LATE_MS - serverNow()));
 
     let first: number | null = null; // The picture's time when it started, so it counts from there.
-    const started = () => (first ??= el.currentTime);
+    let late = 0; // How far behind the schedule it was when it started, in seconds.
+    const behind = () => (serverNow() - program.start) / 1000 - (program.offset + (el.currentTime - (first ?? 0)));
+    const started = () => {
+      if (first !== null) return;
+      first = el.currentTime;
+      late = behind();
+    };
     el.addEventListener("playing", started);
     const check = setInterval(() => {
       if (first === null) return;
-      const showing = program.offset + (el.currentTime - first);
-      const due = (serverNow() - program.start) / 1000;
-      if (due - showing > BEHIND_S && Date.now() - retuned.current > RETUNE_MS) {
+      if (behind() - late > BEHIND_S && Date.now() - retuned.current > RETUNE_MS) {
         retuned.current = Date.now();
         next();
       }
@@ -194,9 +224,10 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
   }, []);
 
   const quiet = muted || needsTap || volume === 0;
+  const closeGuide = useCallback(() => setGuideOpen(false), []);
 
   return (
-    <main className={`tv${showBar ? "" : " tv-idle"}`}>
+    <main className={`tv${showBar || guideOpen ? "" : " tv-idle"}`}>
       <video
         ref={video}
         className="tv-picture"
@@ -262,10 +293,15 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
             aria-label="Volume"
           />
         </div>
+        <button className="tv-guide-button" onClick={() => setGuideOpen(!guideOpen)} aria-expanded={guideOpen}>
+          Schedule
+        </button>
         <p className="tv-user">
           {user.name} · <button onClick={onSignOut}>Sign out</button>
         </p>
       </div>
+
+      {guideOpen && <Guide onClose={closeGuide} />}
     </main>
   );
 }

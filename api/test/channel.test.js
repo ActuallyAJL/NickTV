@@ -102,6 +102,13 @@ test("the stream is a browser-ready HLS address, with the token sent in a header
   assert.equal(url.searchParams.get("offset"), "0");
   assert.equal(url.searchParams.get("X-Plex-Token"), "server-token");
   assert.equal(url.searchParams.get("X-Plex-Client-Identifier"), DEVICE);
+  assert.equal(url.searchParams.get("videoResolution"), "1280x720"); // Light on the server's upload.
+
+  // And the address that ends the same stream on the server, when the player moves on.
+  const stop = new URL(res.jsonBody.stop);
+  assert.equal(stop.origin + stop.pathname, `${SERVER}/video/:/transcode/universal/stop`);
+  assert.equal(stop.searchParams.get("session"), url.searchParams.get("session"));
+  assert.equal(stop.searchParams.get("X-Plex-Token"), "server-token");
 
   const decision = server.calls.find((c) => c.url.includes("/decision"));
   assert.equal(new URL(decision.url).searchParams.get("session"), url.searchParams.get("session"));
