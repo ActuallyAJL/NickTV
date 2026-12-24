@@ -54,7 +54,8 @@ export async function getAccount(clientId, token, fetch = globalThis.fetch) {
  * `url` is its address on the internet, or null when it has none (Remote Access is off).
  */
 export async function getServers(clientId, token, account, fetch = globalThis.fetch) {
-  const resources = await call(fetch, `${PLEX_TV}/resources`, { clientId, token });
+  // Without includeHttps, Plex lists only plain HTTP addresses, which an HTTPS page can't play from.
+  const resources = await call(fetch, `${PLEX_TV}/resources?includeHttps=1`, { clientId, token });
   return resources
     .filter((r) => r.provides?.split(",").includes("server"))
     .map((r) => ({
@@ -63,6 +64,8 @@ export async function getServers(clientId, token, account, fetch = globalThis.fe
       ownerId: r.owned ? account.id : String(r.ownerId),
       token: r.accessToken,
       url: internetUrl(r.connections),
+      // What kinds of address it has (no addresses), to log when none is usable.
+      kinds: (r.connections ?? []).map((c) => [c.protocol, c.local && "local", c.relay && "relay", c.IPv6 && "IPv6"].filter(Boolean).join(" ")),
     }));
 }
 

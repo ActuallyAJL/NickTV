@@ -17,6 +17,8 @@ if (!token) throw new Error("The sign-in wasn't approved in time.");
 
 const servers = await getServers(clientId, token, await getAccount(clientId, token));
 if (!servers.length) console.log("This account can't use any Plex servers.");
-for (const { name, id, ownerId } of servers) {
+for (const { name, id, ownerId, url, kinds } of servers) {
   console.log(`${name}\n  PLEX_SERVER_ID  ${id}\n  PLEX_OWNER_ID   ${ownerId}`);
+  // Where NickTV would stream from, and what Plex listed (sign-in needs an HTTPS internet one).
+  console.log(`  address         ${url ?? "none usable"}\n  listed          ${kinds.join(", ") || "none"}`);
 }

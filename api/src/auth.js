@@ -91,7 +91,10 @@ export async function complete(request, settings, log, fetch = globalThis.fetch)
 
   // The address is looked up at each sign-in, as it changes when the home connection's does.
   const plexUrl = settings.PLEX_URL || server.url;
-  if (!plexUrl) return refuse(503, "unreachable");
+  if (!plexUrl) {
+    log(`No internet HTTPS address for ${server.name}; it has: ${server.kinds.join(", ") || "none"}`);
+    return refuse(503, "unreachable");
+  }
 
   // Kept instead: their token for our server only, which the player needs.
   const data = { ...account, plexToken: server.token, plexUrl };

@@ -36,7 +36,7 @@ const quiet = () => {};
 function fakePlex({ create, claim, user, resources } = {}) {
   const calls = [];
   const fetch = async (url, { method, headers }) => {
-    const path = url.replace("https://plex.tv/api/v2", "");
+    const path = url.replace("https://plex.tv/api/v2", "").replace("/resources?includeHttps=1", "/resources");
     calls.push({ path, headers });
     if (method === "POST") return create ?? json({ id: 55, code: "c0de" }, 201);
     if (path === "/pins/55") return claim ?? json({ id: 55, authToken: "plex-token" });
@@ -117,8 +117,13 @@ test("PLEX_URL overrides the server's address", async () => {
 
 test("no session while the server can't be reached from the internet", async () => {
   const offline = { ...SHARED, connections: SHARED.connections.filter((c) => c.local || c.relay) };
-  const res = await signIn(fakePlex({ resources: json([offline]) }));
+  const logged = [];
+  const plex = fakePlex({ resources: json([offline]) });
+  const started = await login(request(), settings, quiet, plex.fetch);
+  const cookies = { nicktv_signin: setCookie(started, "nicktv_signin").value };
+  const res = await complete(request({ cookies }), settings, (m) => logged.push(m), plex.fetch);
   assert.equal(res.status, 503);
+  assert.deepEqual(logged, ["No internet HTTPS address for Den; it has: https local, https relay"]);
   assert.equal(res.jsonBody.error, "unreachable");
   assert.equal(setCookie(res, "nicktv_session"), undefined);
 });
