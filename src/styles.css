@@ -217,6 +217,17 @@ html, body, #root { height: 100%; margin: 0; }
   cursor: pointer;
 }
 .tv-volume button:hover { background: rgb(255 255 255 / 0.15); }
+.tv-icon-button {
+  display: grid;
+  padding: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: white;
+  cursor: pointer;
+}
+.tv-icon-button:hover { background: rgb(255 255 255 / 0.15); }
+.tv-icon-button svg { width: 24px; height: 24px; }
 .tv-volume svg { width: 24px; height: 24px; }
 .tv-volume input { width: 120px; accent-color: #e5a00d; }
 
@@ -382,6 +393,7 @@ html, body, #root { height: 100%; margin: 0; }
 .tv-panel header button:focus-visible,
 .tv-chat input:focus-visible,
 .tv-chat form button:focus-visible,
+.tv-icon-button:focus-visible,
 .tv-volume button:focus-visible,
 .tv-volume input:focus-visible,
 .tv-user button:focus-visible {

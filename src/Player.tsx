@@ -43,6 +43,24 @@ function savedStartup(): number {
   return Number.isFinite(saved) && saved > 0 ? saved : 10;
 }
 
+// Fullscreen for the whole page, so the bar and panels still work. iPad Safari has only the
+// prefixed version; iPhone Safari has neither (only a bare video, with its own pause and seek), so
+// the button isn't shown there.
+type Prefixed = { webkitFullscreenEnabled?: boolean; webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void };
+const doc = document as Document & Prefixed;
+const canFullscreen = Boolean(document.fullscreenEnabled || doc.webkitFullscreenEnabled);
+const isFullscreen = () => Boolean(document.fullscreenElement || doc.webkitFullscreenElement);
+function toggleFullscreen() {
+  if (isFullscreen()) {
+    if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    else doc.webkitExitFullscreen?.();
+    return;
+  }
+  const page = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+  if (page.requestFullscreen) page.requestFullscreen().catch(() => {});
+  else page.webkitRequestFullscreen?.();
+}
+
 /** How far into what's on this viewer's picture is, as a bar and "12:05 / 22:30". By the schedule
  * until the picture starts. */
 function Progress({ program, meter, serverNow }: { program: Program; meter: MutableRefObject<Meter>; serverNow: () => number }) {
@@ -91,6 +109,7 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
   const [showBar, setShowBar] = useState(true);
   const [panel, setPanel] = useState<"schedule" | "chat" | null>(null); // One at a time.
   const [rtt, setRtt] = useState<number | null>(null);
+  const [fullscreen, setFullscreen] = useState(isFullscreen);
   const chat = useChat(panel === "chat");
 
   // Each mount gets its own run number, so a retry left over from an earlier mount (React mounts
@@ -217,6 +236,24 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
   }, []);
 
   useEffect(() => localStorage.setItem(VOLUME_KEY, String(volume)), [volume]);
+
+  // Fullscreen: the button, F on the keyboard, and Escape or the system's own way out.
+  useEffect(() => {
+    const changed = () => setFullscreen(isFullscreen());
+    const key = (e: KeyboardEvent) => {
+      if ((e.key === "f" || e.key === "F") && !(e.target instanceof Element && e.target.closest("input, textarea")) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        toggleFullscreen();
+      }
+    };
+    document.addEventListener("fullscreenchange", changed);
+    document.addEventListener("webkitfullscreenchange", changed);
+    window.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("fullscreenchange", changed);
+      document.removeEventListener("webkitfullscreenchange", changed);
+      window.removeEventListener("keydown", key);
+    };
+  }, []);
 
   // It's TV: give the system's media controls nothing to do.
   useEffect(() => {
@@ -383,6 +420,29 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
         >
           Schedule
         </button>
+        {canFullscreen && (
+          <button
+            className="tv-icon-button"
+            onClick={toggleFullscreen}
+            aria-label={fullscreen ? "Exit fullscreen" : "Fullscreen"}
+            title={fullscreen ? "Exit fullscreen (F)" : "Fullscreen (F)"}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d={
+                  fullscreen
+                    ? "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"
+                    : "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"
+                }
+              />
+            </svg>
+          </button>
+        )}
         <p className="tv-user">
           {user.name} · <button onClick={onSignOut}>Sign out</button>
         </p>

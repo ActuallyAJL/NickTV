@@ -98,7 +98,7 @@ or may not come back as a second mode.
       where the viewer's own picture is (by the schedule until it starts)
 - [x] Tapping or clicking the page shows the bar and buttons, like moving the mouse does; a second
       tap on the picture (not the bar or a panel) hides them again, as video players do
-- [ ] A fullscreen button in the bar (the Fullscreen API on the whole page, so the bar and panels
+- [x] A fullscreen button in the bar, and F on the keyboard (the Fullscreen API on the whole page, so the bar and panels
       stay usable). It works inside the home page's frame, which allows it. iPhone Safari can only
       make a bare video fullscreen, with its own pause and seek controls, so leave the button out
       there: the home-screen app is already full screen
