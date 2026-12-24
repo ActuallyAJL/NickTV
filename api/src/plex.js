@@ -121,14 +121,18 @@ export async function pickRandomItems(server, clientId, token, count, fetch = gl
   return items.filter((item) => item?.duration > 0);
 }
 
-/**
- * Asks the server to prepare a stream of `item` from `offset` seconds, converted to what browsers
- * play (HLS, H.264), and returns its address. `session` names this stream to the server.
- */
 // What the server converts to when it has to (it does for HEVC, which browsers' HLS can't play):
 // 720p keeps the conversion light for the server and the stream light on its upload.
 const STREAM_QUALITY = { videoResolution: "1280x720", maxVideoBitrate: "4000", videoQuality: "100" };
 
+/**
+ * Asks the server to prepare a stream of `item` from `offset` seconds, converted to what browsers
+ * play (HLS, H.264), and returns its address. `session` names this stream to the server.
+ *
+ * The stream's timeline is the whole file: its playlist lists it from 0:00 (empty up to the offset)
+ * and says to start at the offset, so a time in the stream is the same time in the program. Chrome
+ * ignores that "start here", so the player sets its starting time itself.
+ */
 export async function startStream(server, clientId, token, { item, offset, session }, fetch = globalThis.fetch) {
   const params = new URLSearchParams({
     path: `/library/metadata/${item}`,

@@ -45,7 +45,9 @@ const FAR_S = 10; // ...and this far behind with nothing loaded to jump to, tune
 const STUCK_MS = 20_000; // No picture this long after its moment: give up on that stream.
 
 /**
- * One stream in a video element. Browsers load nothing until asked to play, so it starts playing
+ * One stream in a video element. Its timeline is the whole program (Plex lists the file from 0:00
+ * and says where to start), so the video's time is the position in the program. Browsers load
+ * nothing until asked to play, so it starts playing
  * at once, muted and hidden, and stops at the first picture, back at the start: that's "ready".
  * While it isn't `showing` it waits like that behind the one that is, so the next program can start
  * on time. Once showing, it plays for real at the moment the schedule says (`start + offset`), then
@@ -78,7 +80,6 @@ export default function Screen({
   onFarBehind: () => void;
 }) {
   const video = useRef<HTMLVideoElement>(null);
-  const first = useRef<number | null>(null); // The video's time at the start of the stream.
   const live = useRef(false); // On screen, and its moment has come.
   const holding = useRef(false); // Paused on purpose: ready and waiting, or ahead of the schedule.
   const ready = useRef(false); // Has shown a picture, live or not.
@@ -129,6 +130,7 @@ export default function Screen({
       };
       el.addEventListener("error", onError);
       el.src = program.url;
+      el.currentTime = program.offset; // Chrome ignores the playlist's own "start here".
       play();
       return () => {
         el.removeEventListener("error", onError);
@@ -137,7 +139,7 @@ export default function Screen({
         cleanUp();
       };
     }
-    const hls = new Hls();
+    const hls = new Hls({ startPosition: program.offset });
     hls.on(Hls.Events.ERROR, (_, data) => {
       if (!data.fatal) return;
       console.error("Stream failed", data);
@@ -182,8 +184,8 @@ export default function Screen({
     meter.current = { position: null, drift: null, rate: 1 };
     let hold: ReturnType<typeof setTimeout> | undefined;
     const check = () => {
-      if (!live.current || first.current === null || el.paused && !holding.current) return;
-      const position = program.offset + el.currentTime - first.current;
+      if (!live.current || !playingNow.current || (el.paused && !holding.current)) return;
+      const position = el.currentTime;
       const drift = position - (serverNow() - program.start) / 1000;
       meter.current = { position, drift, rate: el.playbackRate };
       if (holding.current || el.seeking || el.ended) return;
@@ -205,7 +207,7 @@ export default function Screen({
         }
       } else {
         const to = el.currentTime - drift;
-        if (to >= first.current && loaded(to, to + 1)) {
+        if (loaded(to, to + 1)) {
           el.currentTime = to;
           el.playbackRate = 1;
         } else {
@@ -238,7 +240,8 @@ export default function Screen({
       playsInline
       disablePictureInPicture
       onLoadedMetadata={(e) => {
-        if (first.current === null) first.current = e.currentTarget.currentTime; // May not be 0.
+        // In case a browser started at 0:00 after all: everything before the offset is empty.
+        if (e.currentTarget.currentTime < program.offset - 5) e.currentTarget.currentTime = program.offset;
       }}
       onPlaying={(e) => {
         const el = e.currentTarget;
@@ -251,7 +254,7 @@ export default function Screen({
           if (holding.current) return;
           holding.current = true;
           el.pause();
-          if (first.current !== null) el.currentTime = first.current;
+          el.currentTime = program.offset;
           return;
         }
         if (playing) return;
