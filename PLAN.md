@@ -27,7 +27,7 @@ or may not come back as a second mode.
   watching. Nothing runs while nobody is there, so no timer is needed.
 - **Cold start:** with no schedule, pick something at once and start it at a random point, as if it
   had already been playing. Fill in the rest in the background. Nobody waits for the full schedule.
-- **Viewers** can see the next **24 hours** and no further. The API enforces this, not the page.
+- **Viewers** can see the whole schedule (the next 168 hours), shown by day.
 - **Admins** can edit the schedule.
 - **Chat:** each message records the username, what the sender's own picture was showing, and how
   far into it, shown as `Show-S2E12@0:12:05` (`Title@1:02:05` for a movie). The picture may lag
@@ -51,9 +51,12 @@ or may not come back as a second mode.
 
 ## Phase 2 — The home screen
 
-- [ ] NickTV in the home page's app view: sign-in already opens in the top window and returns to
-      `https://leisurelabs.org/?app=nicktv`. Once live, remove `"framed": false` in the home page's
-      `apps.json` and test on a phone
+- [ ] Open as an app from the home page, on Android and iOS, like the other Leisure Labs apps.
+      Sign-in already opens in the top window and returns to `https://leisurelabs.org/?app=nicktv`,
+      NickTV already lets `leisurelabs.org` frame it, and the home page's frame allows autoplay and
+      fullscreen. Left to do: remove `"framed": false` from NickTV in the home page's `apps.json`
+      (in `../homePage`), then test on both phones: sign-in and back, the picture starting (muted
+      until a tap, as phones require), chat typing with the keyboard up, and the home bar
 
 ## Phase 3 — The schedule  ← *current*
 
@@ -67,6 +70,14 @@ or may not come back as a second mode.
 - [x] The guide on the page: a Schedule panel over the picture
 - [x] Switch to the brother's server: his IDs in the vault, deployed with a new, empty `schedule`
       table; sessions name their server, so everyone signed in again
+- [ ] The whole schedule in the Schedule panel, not just the next 24 hours: the API sends all of it
+      (168 h, a few hundred rows). Days as prominent, collapsible headings; on opening, today is
+      expanded and every other day collapsed
+- [ ] The same schedule here as in production: point this machine's `TABLE_STORAGE` at the Azure
+      storage account (its connection string in `api/local.settings.json`, never in the repo) instead
+      of `memory`. Decide first whether chat and drift reports should be shared too, or only the
+      schedule (a separate setting for the schedule's table would keep local test messages out of
+      production's chat)
 - [ ] Admin page to edit the schedule
 
 ## Phase 4 — The synced player
@@ -83,6 +94,15 @@ or may not come back as a second mode.
       beyond that, a new tune-in 10 s behind)
 - [x] Measure it: each page reports its gap every 20 s; `?sync` shows everyone's
 - [ ] Check how far apart viewers really are, on different devices and networks (`?sync`)
+- [ ] A progress bar and timer for what's on (`12:05 / 22:30`), in the bar with the title, from
+      where the viewer's own picture is
+- [ ] Tapping or clicking the picture shows the bar and buttons, like moving the mouse does (today
+      only a mouse move or a key does; a tap on a phone does nothing). Decide whether a second tap
+      hides them again
+- [ ] A fullscreen button in the bar (the Fullscreen API on the whole page, so the bar and panels
+      stay usable). It works inside the home page's frame, which allows it. iPhone Safari can only
+      make a bare video fullscreen, with its own pause and seek controls, so leave the button out
+      there: the home-screen app is already full screen
 - [ ] If that isn't close enough: one live stream for everyone, made once on the Plex server
 
 ## Phase 5 — Live chat
@@ -94,6 +114,20 @@ or may not come back as a second mode.
 - [x] Chat panel over the picture, with a count of new messages on its button
 - [x] Deployed: the `chat` table in Azure (the API also makes it on first use)
 - [ ] Limit how fast one person can post
+
+## Phase 6 — Pictures
+
+- [ ] A small promotional picture of what's on, in the Schedule panel and in chat (beside each
+      message's stamp): the episode's own picture if Plex has one, else the season's poster, else the
+      show's or movie's. Kept cheap for both Azure and Plex:
+      - Plex already sends the picture addresses (`thumb`, `parentThumb`, `grandparentThumb`) with
+        each item when the schedule picks it, so store the best one in the program's row: no extra
+        call to Plex. Older rows have none and show no picture
+      - The browser fetches each picture straight from Plex, never through Azure, at the size it is
+        shown, through Plex's photo resizer (`/photo/:/transcode?width=…&height=…`), so Plex sends a
+        few kilobytes, not a full poster. Pictures load only when scrolled into view, and the browser
+        caches each one; programs and messages for the same episode share one picture
+      - The address carries the viewer's server token, like the stream's does already
 
 ---
 
