@@ -2,8 +2,8 @@
 // (schedule.js), at the same point, and nobody can choose or skip.
 import { randomUUID } from "node:crypto";
 import { getDeviceId, getSession } from "./auth.js";
-import { pickRandomItems, startStream } from "./plex.js";
-import { AHEAD, onAt, openStore, programsBetween, topUp } from "./schedule.js";
+import { pickRandomItems, picturesAt, startStream } from "./plex.js";
+import { AHEAD, onAt, openStore, pictureOf, programsBetween, topUp } from "./schedule.js";
 
 // Tuning in during a program's last moments gets the next one instead.
 const LEAD = 2000;
@@ -51,16 +51,22 @@ export async function tuneIn(request, settings, log, deps = {}) {
   }
 }
 
-/** GET /api/channel/guide → { now, programs: [{ title, subtitle, start, end }] }: the whole schedule, from what's on now. */
+/**
+ * GET /api/channel/guide → { now, pictures, programs: [{ title, subtitle, start, end, picture }] }:
+ * the whole schedule, from what's on now. A program's picture is at `pictures` + its `picture`,
+ * URL-encoded: the address carries the viewer's server token, as the stream's does.
+ */
 export async function guide(request, settings, log, deps = {}) {
   const { clock = Date.now, store = scheduleStore(settings) } = deps;
-  if (!getSession(request, settings)) return { status: 401, jsonBody: { error: "signed-out" } };
+  const session = getSession(request, settings);
+  if (!session) return { status: 401, jsonBody: { error: "signed-out" } };
   const now = clock();
-  const programs = (await programsBetween(store, now, now + AHEAD)).map(({ title, subtitle, start, end }) => ({
-    title,
-    subtitle,
-    start,
-    end,
+  const programs = (await programsBetween(store, now, now + AHEAD)).map((p) => ({
+    title: p.title,
+    subtitle: p.subtitle,
+    start: p.start,
+    end: p.end,
+    picture: pictureOf(p),
   }));
-  return { status: 200, jsonBody: { now, programs } };
+  return { status: 200, jsonBody: { now, pictures: picturesAt(session.plexUrl, session.plexToken), programs } };
 }

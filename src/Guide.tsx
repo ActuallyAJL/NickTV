@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import Picture from "./Picture";
 
-type Listing = { title: string; subtitle: string; start: number; end: number };
-type GuideData = { now: number; programs: Listing[] };
+type Listing = { title: string; subtitle: string; start: number; end: number; picture?: string };
+type GuideData = { now: number; pictures?: string; programs: Listing[] };
 type Day = { key: string; label: string; programs: Listing[] };
 
 const REFRESH_MS = 60_000;
@@ -112,6 +113,7 @@ export default function Guide({ onClose }: { onClose: () => void }) {
                       return (
                         <li key={p.start} className={on ? "tv-guide-on" : undefined} ref={on ? onNow : undefined}>
                           <time dateTime={new Date(p.start).toISOString()}>{on ? "Now" : time.format(p.start)}</time>
+                          <Picture pictures={guide.pictures ?? null} path={p.picture} />
                           <div>
                             <strong>{p.title}</strong>
                             {p.subtitle && <span>{p.subtitle}</span>}

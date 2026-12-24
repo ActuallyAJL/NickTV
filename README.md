@@ -54,7 +54,10 @@ asked for (when it copies the video rather than converting it), which would put 
 stream a little off without the page knowing.
 
 The **Schedule** button shows the whole schedule, a week (`/api/channel/guide`), by day: today open,
-the other days closed until tapped. The server must be reachable from both the API and every viewer: turn on **Remote Access** in the
+the other days closed until tapped. Programs and chat messages show a small picture of what was on
+(the episode's own, else its season's or show's poster), which the browser fetches straight from
+Plex at 128×72 through Plex's photo resizer: the schedule keeps only each picture's path, which Plex
+sends with the item anyway, so pictures cost Azure nothing and Plex a few kilobytes each. The server must be reachable from both the API and every viewer: turn on **Remote Access** in the
 server's settings. Each sign-in asks Plex for the server's current HTTPS address on the internet
 (a `*.plex.direct` name), so a changing home IP address is fine; someone signed in before a change
 has to sign in again. Plex's relay is never used: it is too slow for video. Firefox has no HLS of

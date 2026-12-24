@@ -297,9 +297,20 @@ html, body, #root { height: 100%; margin: 0; }
   padding: 8px 0 170px; /* Room to scroll the last programs up past the bar. */
   list-style: none;
 }
+/* A program's picture: small, 16:9, cropped to fill. */
+.tv-picture-small {
+  display: block;
+  width: 64px;
+  height: 36px;
+  border-radius: 4px;
+  object-fit: cover;
+  background: rgb(255 255 255 / 0.08);
+}
+
 .tv-guide li {
   display: grid;
-  grid-template-columns: 72px 1fr;
+  grid-template-columns: 64px 64px 1fr;
+  align-items: start;
   gap: 4px 12px;
   padding: 10px 20px;
 }
@@ -372,7 +383,14 @@ html, body, #root { height: 100%; margin: 0; }
 /* The chat ends above the bar, so its box is always in sight. */
 .tv-chat { bottom: 140px; border-bottom-left-radius: 12px; }
 .tv-chat ol { padding-bottom: 8px; }
-.tv-chat li { padding: 8px 20px; }
+.tv-chat li {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  column-gap: 10px;
+  padding: 8px 20px;
+}
+.tv-chat li .tv-picture-small { grid-row: span 2; width: 48px; height: 27px; margin-top: 2px; }
+.tv-chat li.tv-panel-note { display: block; }
 .tv-chat li p { margin: 0; overflow-wrap: anywhere; }
 .tv-chat-who { font-size: 13px; }
 .tv-chat-who time { margin-left: 4px; color: rgb(255 255 255 / 0.55); font-size: 12px; }

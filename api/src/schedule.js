@@ -9,8 +9,10 @@ export const BATCH = 40; // Most programs added per top-up: one transaction, and
 const SHORTEST = HOUR / 2; // For guessing how many programs fill a gap; extra picks go unused.
 const JOIN_LATEST = 0.8; // A cold start begins somewhere in the first 80%, as if already on.
 
-/** A program: { start, end } in ms since 1970, the Plex item, how to show it, and for an episode its
- * season and episode numbers (-1 for a movie). */
+/** A program: { start, end } in ms since 1970, the Plex item, how to show it, for an episode its
+ * season and episode numbers (-1 for a movie), and its picture's path on the server: the episode's
+ * own, else its season's poster, else its show's (a movie's poster for a movie). Plex sends these
+ * with the item, so keeping one costs nothing. */
 function program(item, start) {
   const episode = item.type === "episode";
   return {
@@ -21,7 +23,14 @@ function program(item, start) {
     subtitle: episode ? `S${item.parentIndex} · E${item.index} · ${item.title}` : item.year ? String(item.year) : "",
     season: episode ? (item.parentIndex ?? -1) : -1,
     episode: episode ? (item.index ?? -1) : -1,
+    picture: item.thumb || item.parentThumb || item.grandparentThumb || "",
   };
+}
+
+/** A program's picture path on the Plex server. Programs made before pictures were kept use the
+ * item's own, which Plex also serves. */
+export function pictureOf(p) {
+  return p.picture || (p.item ? `/library/metadata/${p.item}/thumb` : "");
 }
 
 /** A program's season and episode, or nulls. Programs made before they were kept have them only in
@@ -109,8 +118,8 @@ function tableStore(connection) {
       const filter = odata`PartitionKey eq ${PARTITION} and RowKey ge ${rowKey(Math.max(0, from))} and RowKey lt ${rowKey(to)}`;
       const found = [];
       for await (const row of table.listEntities({ queryOptions: { filter } })) {
-        const { start, end, item, title, subtitle, season, episode } = row;
-        found.push({ start, end, item, title, subtitle, season, episode });
+        const { start, end, item, title, subtitle, season, episode, picture } = row;
+        found.push({ start, end, item, title, subtitle, season, episode, picture });
       }
       return found;
     },

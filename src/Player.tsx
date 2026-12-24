@@ -449,7 +449,7 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
       </div>
 
       {panel === "schedule" && <Guide onClose={closePanel} />}
-      {panel === "chat" && <Chat messages={chat.messages} send={sendChat} onClose={closePanel} />}
+      {panel === "chat" && <Chat messages={chat.messages} pictures={chat.pictures} send={sendChat} onClose={closePanel} />}
     </main>
   );
 }

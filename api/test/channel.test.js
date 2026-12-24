@@ -23,6 +23,9 @@ const quiet = () => {};
 const movie = (n) => ({ ratingKey: `m${n}`, type: "movie", title: `Movie ${n}`, year: 1990 + n, duration: 2 * HOUR });
 const episode = (n) => ({
   ratingKey: `e${n}`,
+  thumb: n % 2 ? undefined : `/library/metadata/e${n}/thumb/1`, // Odd episodes have no picture of their own...
+  parentThumb: `/library/metadata/s3/thumb/1`, // ...so they get their season's.
+  grandparentThumb: `/library/metadata/show/thumb/1`,
   type: "episode",
   grandparentTitle: "Frasier",
   parentIndex: 3,
@@ -194,7 +197,19 @@ test("the guide shows the whole schedule, from what's on now", async () => {
   assert.ok(programs.every((p) => p.start < T0 + AHEAD));
   assert.ok(programs.at(-1).end >= T0 + AHEAD, "to the end of the week");
   assert.ok(programs.every((p, i) => i === 0 || p.start === programs[i - 1].end), "back to back");
-  assert.deepEqual(Object.keys(programs[0]).sort(), ["end", "start", "subtitle", "title"], "no Plex details");
+  assert.deepEqual(Object.keys(programs[0]).sort(), ["end", "picture", "start", "subtitle", "title"], "no other Plex details");
+
+  // Pictures: the episode's own, else its season's; one small size, straight from the viewer's server.
+  const pictures = new Set(programs.map((p) => p.picture));
+  assert.ok(pictures.has("/library/metadata/e0/thumb/1") && pictures.has("/library/metadata/s3/thumb/1"));
+  assert.ok(!pictures.has("/library/metadata/show/thumb/1"), "the show's poster only when there's nothing better");
+  const at = new URL(res.jsonBody.pictures + encodeURIComponent("/library/metadata/e0/thumb/1"));
+  assert.equal(at.origin + at.pathname, `${SERVER}/photo/:/transcode`);
+  assert.deepEqual(
+    [at.searchParams.get("width"), at.searchParams.get("height"), at.searchParams.get("X-Plex-Token")],
+    ["128", "72", "server-token"],
+  );
+  assert.equal(at.searchParams.get("url"), "/library/metadata/e0/thumb/1");
 });
 
 test("an empty library says so", async () => {

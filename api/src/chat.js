@@ -4,7 +4,8 @@ import { randomBytes } from "node:crypto";
 import { TableClient, odata } from "@azure/data-tables";
 import { getSession } from "./auth.js";
 import { scheduleStore } from "./channel.js";
-import { episodeOf, onAt, programsBetween } from "./schedule.js";
+import { picturesAt } from "./plex.js";
+import { episodeOf, onAt, pictureOf, programsBetween } from "./schedule.js";
 
 export const LONGEST = 500; // Characters in a message.
 export const HISTORY = 6 * 3_600_000; // How far back someone arriving sees.
@@ -32,14 +33,16 @@ const shown = (m, session) => ({
   episode: m.episode,
   position: m.position,
   showAt: m.showAt,
+  picture: m.picture,
   mine: m.userId === session.id,
 });
 
 /**
- * GET /api/chat?since=<ms> → { now, messages }: messages stamped at or after `since`, oldest
+ * GET /api/chat?since=<ms> → { now, pictures, messages }: messages stamped at or after `since`, oldest
  * first. Without `since`, the last 50 from the past 6 hours. The page asks again with the newest
  * stamp it has (a little before, and drops the ones it already has: two messages posted at once can
- * be stored a moment apart).
+ * be stored a moment apart). Each message's picture, of what was on, is at `pictures` + its
+ * `picture`, URL-encoded, as in the guide.
  */
 export async function readChat(request, settings, log, deps = {}) {
   const { clock = Date.now, store = chatStoreFor(settings) } = deps;
@@ -51,7 +54,8 @@ export async function readChat(request, settings, log, deps = {}) {
   const since = arriving ? now - HISTORY : Math.max(asked, now - HISTORY);
   const found = await store.since(since);
   const messages = arriving ? found.slice(-FIRST) : found.slice(0, MOST);
-  return { status: 200, jsonBody: { now, messages: messages.map((m) => shown(m, session)) } };
+  const pictures = picturesAt(session.plexUrl, session.plexToken);
+  return { status: 200, jsonBody: { now, pictures, messages: messages.map((m) => shown(m, session)) } };
 }
 
 /**
@@ -88,6 +92,7 @@ export async function postChat(request, settings, log, deps = {}) {
     episode,
     position: where?.position ?? null,
     showAt: where ? where.program.start + where.position * 1000 : at,
+    picture: where ? pictureOf(where.program) : "",
   };
   await store.add(message);
   return { status: 201, jsonBody: shown(message, session) };
@@ -145,7 +150,7 @@ function tableChat(connection) {
       const filter = odata`PartitionKey eq ${PARTITION} and RowKey ge ${keyAt(at)}`;
       const found = [];
       for await (const row of table.listEntities({ queryOptions: { filter } })) {
-        const { rowKey: id, userId, name, text, at: stamp, title, showAt } = row;
+        const { rowKey: id, userId, name, text, at: stamp, title, showAt, picture } = row;
         const number = (n) => (typeof n === "number" && n >= 0 ? n : null);
         found.push({
           id,
@@ -158,6 +163,7 @@ function tableChat(connection) {
           episode: number(row.episode),
           position: number(row.position),
           showAt: showAt ?? stamp,
+          picture: picture ?? "",
         });
       }
       return found;

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import Picture from "./Picture";
 import { clockOf } from "./time";
 
 /** A message, stamped with what its sender's picture showed: a title, season and episode for an
@@ -13,6 +14,7 @@ export type Message = {
   episode: number | null;
   position: number | null;
   showAt: number;
+  picture?: string; // Of what was on: its path on the Plex server.
   mine: boolean;
 };
 
@@ -27,11 +29,12 @@ const OPEN_MS = 3000; // How often to ask for new messages while the chat is ope
 const CLOSED_MS = 15_000; // ...and while it's closed, for the count on the button.
 const OVERLAP_MS = 5000; // Asks again from a little before the newest, as two posted at once can land out of order.
 
-async function fetchMessages(since: number | null): Promise<Message[]> {
+async function fetchMessages(since: number | null): Promise<{ messages: Message[]; pictures: string | null }> {
   const res = await fetch(since === null ? "/api/chat" : `/api/chat?since=${since}`, { cache: "no-store" });
   if (res.status === 401) location.reload(); // The session ended: back to the sign-in page.
   if (!res.ok) throw new Error(`/api/chat: ${res.status}`);
-  return (await res.json()).messages;
+  const body = await res.json();
+  return { messages: body.messages, pictures: body.pictures ?? null };
 }
 
 /** Keeps the messages current, whether or not the chat is open, and counts the ones not seen. */
@@ -40,6 +43,7 @@ export function useChat(open: boolean) {
   // The newest message id seen: what was there on arriving, then whatever shows with the chat open.
   const [seen, setSeen] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [pictures, setPictures] = useState<string | null>(null); // Where messages' pictures are.
   const newest = useRef<number | null>(null);
 
   const add = useCallback((found: Message[]) => {
@@ -61,7 +65,7 @@ export function useChat(open: boolean) {
       if (document.hidden) return; // Asks again when the tab comes back.
       const since = newest.current === null ? null : newest.current - OVERLAP_MS;
       fetchMessages(since)
-        .then((found) => live && (add(found), setLoaded(true)), console.error)
+        .then((found) => live && (add(found.messages), setPictures(found.pictures), setLoaded(true)), console.error)
         .finally(() => live && (timer = setTimeout(ask, open ? OPEN_MS : CLOSED_MS)));
     };
     ask();
@@ -94,7 +98,7 @@ export function useChat(open: boolean) {
     [add],
   );
 
-  return { messages, unseen, send };
+  return { messages, pictures, unseen, send };
 }
 
 const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
@@ -111,10 +115,12 @@ function stamp(m: Message) {
 /** The chat panel: messages with what was on when each was sent, and a box to write in. */
 export default function Chat({
   messages,
+  pictures,
   send,
   onClose,
 }: {
   messages: Message[];
+  pictures: string | null;
   send: (text: string) => Promise<void>;
   onClose: () => void;
 }) {
@@ -176,6 +182,7 @@ export default function Chat({
         {!messages.length && <li className="tv-panel-note">No messages yet. Say hello!</li>}
         {messages.map((m) => (
           <li key={m.id} className={m.mine ? "tv-chat-mine" : undefined}>
+            <Picture pictures={pictures} path={m.picture} />
             <p className="tv-chat-who">
               <strong>{m.name}</strong>{" "}
               <time dateTime={new Date(m.at).toISOString()} title={`Sent at ${time.format(m.at)}`}>

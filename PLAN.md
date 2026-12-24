@@ -116,7 +116,7 @@ or may not come back as a second mode.
 
 ## Phase 6 — Pictures
 
-- [ ] A small promotional picture of what's on, in the Schedule panel and in chat (beside each
+- [x] A small promotional picture of what's on, in the Schedule panel and in chat (beside each
       message's stamp): the episode's own picture if Plex has one, else the season's poster, else the
       show's or movie's. Kept cheap for both Azure and Plex:
       - Plex already sends the picture addresses (`thumb`, `parentThumb`, `grandparentThumb`) with

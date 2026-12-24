@@ -121,6 +121,16 @@ export async function pickRandomItems(server, clientId, token, count, fetch = gl
   return items.filter((item) => item?.duration > 0);
 }
 
+// Pictures: the browser fetches them from the server itself (never through Azure), made small by
+// Plex's photo resizer, at one size everywhere so each is fetched once and then cached. 128×72 is
+// twice the size shown, for sharp screens; minSize fills the box, and the page crops what's over.
+const PICTURE = { width: "128", height: "72", minSize: "1", upscale: "1" };
+
+/** The start of a picture's address: add the picture's path, URL-encoded. */
+export function picturesAt(server, token) {
+  return `${server}/photo/:/transcode?${new URLSearchParams({ ...PICTURE, "X-Plex-Token": token })}&url=`;
+}
+
 // What the server converts to when it has to (it does for HEVC, which browsers' HLS can't play):
 // 720p keeps the conversion light for the server and the stream light on its upload.
 const STREAM_QUALITY = { videoResolution: "1280x720", maxVideoBitrate: "4000", videoQuality: "100" };

@@ -27,7 +27,8 @@ async function scheduleWithFrasier({ numbered = false } = {}) {
   const schedule = memoryStore();
   const frasier = { start: FRASIER, end: FRASIER + 1_800_000, item: "e1", title: "Frasier", subtitle: "S2 · E12 · Roz in the Doghouse" };
   const movie = { start: MOVIE, end: FRASIER, item: "m1", title: "Jurassic World", subtitle: "2015", season: -1, episode: -1 };
-  await schedule.append([movie, numbered ? { ...frasier, season: 2, episode: 12 } : frasier], FRASIER + 1_800_000);
+  const kept = { ...frasier, season: 2, episode: 12, picture: "/library/metadata/e1/thumb/99" };
+  await schedule.append([movie, numbered ? kept : frasier], FRASIER + 1_800_000);
   return schedule;
 }
 
@@ -44,7 +45,20 @@ test("without the sender's position, the server stamps who sent it, what the sch
     assert.equal(res.status, 201);
     assert.deepEqual(
       { ...res.jsonBody, id: undefined },
-      { id: undefined, name: "Nick", text: "ha!", at: T0, title: "Frasier", season: 2, episode: 12, position: 600, showAt: T0, mine: true },
+      {
+        id: undefined,
+        name: "Nick",
+        text: "ha!",
+        at: T0,
+        title: "Frasier",
+        season: 2,
+        episode: 12,
+        position: 600,
+        showAt: T0,
+        // The program's own picture, or for an older program, the item's.
+        picture: numbered ? "/library/metadata/e1/thumb/99" : "/library/metadata/e1/thumb",
+        mine: true,
+      },
     );
   }
 });
@@ -109,6 +123,8 @@ test("everyone reads the same messages in order, each marked as theirs or not", 
   assert.deepEqual(read.jsonBody.messages.map((m) => [m.name, m.text, m.mine]), [["Nick", "first", false], ["AJ", "second", true]]);
   assert.equal(read.jsonBody.now, now);
   assert.ok(!("userId" in read.jsonBody.messages[0])); // Plex account IDs stay on the server.
+  assert.equal(read.jsonBody.messages[0].picture, "", "nothing on, no picture");
+  assert.ok(read.jsonBody.pictures.startsWith("https://x/photo/:/transcode?"), "pictures come from the viewer's server");
 });
 
 test("asking again with since gets only what's new", async () => {
