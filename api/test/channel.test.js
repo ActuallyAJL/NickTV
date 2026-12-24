@@ -5,10 +5,10 @@ import { pickRandomItems } from "../src/plex.js";
 import { AHEAD, GUIDE, memoryStore, programsBetween } from "../src/schedule.js";
 import { createToken } from "../src/tokens.js";
 
-const settings = { SESSION_SECRET: "test-secret", TABLE_STORAGE: "memory" };
+const settings = { SESSION_SECRET: "test-secret", TABLE_STORAGE: "memory", PLEX_SERVER_ID: "our-server" };
 const DEVICE = "6f1c2a8e-0d4b-4c3a-9e7f-1a2b3c4d5e6f";
 const SERVER = "http://plex.example:32400";
-const session = createToken("session", { id: "1", name: "Nick", plexToken: "server-token", plexUrl: SERVER }, 60, settings.SESSION_SECRET);
+const session = createToken("session", { id: "1", name: "Nick", serverId: "our-server", plexToken: "server-token", plexUrl: SERVER }, 60, settings.SESSION_SECRET);
 const HOUR = 3_600_000;
 const T0 = Date.UTC(2026, 11, 24, 20); // A fixed "now".
 

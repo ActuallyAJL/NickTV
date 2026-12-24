@@ -212,9 +212,12 @@ test("missing settings are named", () => {
   assert.throws(() => readSettings({ ...settings, PLEX_OWNER_ID: "" }), /PLEX_OWNER_ID/);
 });
 
-test("a session from before the server's address was kept counts as signed out", () => {
-  const old = createToken("session", { id: "1234", name: "Nick", plexToken: "server-token" }, 60, settings.SESSION_SECRET);
-  assert.equal(getUser(request({ cookies: { nicktv_session: old } }), settings), null);
+test("a session for another server, or from before sessions named theirs, counts as signed out", () => {
+  const made = (data) => ({ cookies: { nicktv_session: createToken("session", data, 60, settings.SESSION_SECRET) } });
+  const user = { id: "1234", name: "Nick", plexToken: "server-token", plexUrl: "https://x.plex.direct:32400" };
+  assert.deepEqual(getUser(request(made({ ...user, serverId: "our-server" })), settings), { id: "1234", name: "Nick" });
+  assert.equal(getUser(request(made({ ...user, serverId: "old-server" })), settings), null);
+  assert.equal(getUser(request(made(user)), settings), null);
 });
 
 test("a connection that fails before Plex answers is tried once more", async () => {

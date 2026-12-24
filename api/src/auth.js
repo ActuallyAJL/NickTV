@@ -34,7 +34,8 @@ export function readSettings(env) {
  */
 export function getSession(request, settings) {
   const session = readToken("session", readCookie(request, SESSION), settings.SESSION_SECRET);
-  return session?.plexUrl ? session : null; // Sessions from before it was kept have to sign in again.
+  // A session is for one server: after a switch to another, everyone signs in again.
+  return session?.serverId === settings.PLEX_SERVER_ID ? session : null;
 }
 
 /** The signed-in user ({ id, name }) or null, safe to send to the page. */
@@ -98,7 +99,7 @@ export async function complete(request, settings, log, fetch = globalThis.fetch)
   }
 
   // Kept instead: their token for our server only, which the player needs.
-  const data = { ...account, plexToken: server.token, plexUrl };
+  const data = { ...account, serverId: server.id, plexToken: server.token, plexUrl };
   const session = createToken("session", data, SESSION_SECONDS, settings.SESSION_SECRET);
   return {
     status: 200,

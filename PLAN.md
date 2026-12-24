@@ -17,7 +17,8 @@ or may not come back as a second mode.
 | Who gets in | Anyone who can use **the Plex server** (its owner, or shared with them), by signing in with Plex. No Microsoft or Discord login | Viewers need that access to watch anyway, so there is one list of people. NickTV stands on its own, apart from the Leisure Labs login. |
 | Session | Signed HttpOnly cookie, 24 hours | No database. Someone the server is no longer shared with loses access within a day. |
 | Programming | Movies and TV shows, mixed | |
-| Plex server | A test server first, the owner's brother's in the end | |
+| Plex server | A test server first, the owner's brother's in the end | His ("NickTV", owner 4949677) is a dedicated server with Plex Pass and Remote Access already in heavy use, so remote viewers, reach and transcoding are covered. |
+| What plays | Movies and TV episodes from the server that grants access, and nothing else | Everyone who can get in has the same libraries, so whoever's visit tops up the schedule picks from what all can play. |
 
 ## Rules for the channel
 
@@ -33,7 +34,7 @@ or may not come back as a second mode.
 
 ---
 
-## Phase 1 — Plex sign-in  ← *current*
+## Phase 1 — Plex sign-in
 
 - [x] New Vite + React + TypeScript project with the shared "Coming soon" page over TV static
 - [x] Bicep, script and workflow for a single Static Web App
@@ -51,13 +52,18 @@ or may not come back as a second mode.
       `https://leisurelabs.org/?app=nicktv`. Once live, remove `"framed": false` in the home page's
       `apps.json` and test on a phone
 
-## Phase 3 — The schedule
+## Phase 3 — The schedule  ← *current*
 
-- [ ] Read movies and shows from Plex through the API, so the Plex token stays on the server
-- [ ] Storage account (Table Storage) for the schedule
-- [ ] Generate and top up by the rules above. Several viewers can trigger it at the same moment, so
-      only one may win
-- [ ] "What's on now" and the next-24-hours guide
+- [x] Read movies and shows from Plex through the API, so the Plex token stays on the server
+- [x] Storage account (Table Storage) for the schedule; `TABLE_STORAGE=memory` on one machine
+- [x] Generate and top up by the rules above. Several viewers can trigger it at the same moment, so
+      only one may win (one transaction per top-up, guarded by the tail row's ETag; checked against
+      Azurite with eight at once)
+- [x] "What's on now" (tune-in) and the next-24-hours guide (`/api/channel/guide`, API only)
+- [ ] Deployed: storage account created, `TABLE_STORAGE` set
+- [ ] The guide on the page
+- [ ] Switch to the brother's server: his IDs in the vault, deploy, and empty the `schedule` table at the
+      same time (it holds this server's items); everyone signs in again
 - [ ] Admin page to edit the schedule
 
 ## Phase 4 — The synced player
@@ -65,8 +71,9 @@ or may not come back as a second mode.
 - [x] A simple player first: a random movie or episode, then another when it ends; volume is the
       only control. Arriving starts partway through. Each viewer gets their own random pick
 - [x] Formats browsers can't play: Plex converts everything to HLS while streaming
-- [ ] Play from the schedule instead, so everyone sees the same thing
-- [ ] Join at the live position; correct drift against the server's clock
+- [x] Play from the schedule instead, so everyone sees the same thing
+- [x] Join at the live position; correct drift against the server's clock (move on at the scheduled
+      end; tune in again when more than 10 s behind, at most once a minute)
 
 ## Phase 5 — Live chat
 
@@ -78,10 +85,5 @@ or may not come back as a second mode.
 ## Open questions (decide when we get there)
 
 - **Who is an admin:** the Plex server's owner, plus a list of Plex accounts?
-- **Plex reach:** viewers' browsers stream from Plex itself, so the server needs an HTTPS
-  `plex.direct` address, Remote Access, and enough upload speed for everyone at once. Plex
-  gives each person their own token for the server, so the owner's isn't exposed: the session keeps
-  it and the player streams with it. Viewers may also need a Plex Pass or Remote
-  Watch Pass to stream away from the server's network, unless its owner has Plex Pass.
 - **Between programs:** straight to the next one, or a short filler to land on round times?
 - **Chat history:** keep it forever, and can admins delete messages?

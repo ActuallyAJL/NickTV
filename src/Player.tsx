@@ -41,23 +41,25 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
   // Each mount gets its own run number, so a retry left over from an earlier mount (React mounts
   // twice in development) stops instead of tuning in alongside the new one.
   const run = useRef(0);
-  const asking = useRef(false); // One tune-in at a time: a program's end and "ended" can coincide.
+  // One tune-in at a time per mount (a program's end and "ended" can coincide): the run asking.
+  const asking = useRef<number | null>(null);
   const skew = useRef(0); // The server's clock minus this one's.
   const retuned = useRef(0); // When it last tuned in again for falling behind.
   const next = useCallback(() => {
-    if (asking.current) return;
-    asking.current = true;
     const mine = run.current;
+    if (asking.current === mine) return;
+    asking.current = mine;
+    const done = () => asking.current === mine && (asking.current = null);
     tuneIn().then(
       (p) => {
-        asking.current = false;
+        done();
         if (run.current !== mine) return;
         skew.current = p.now - Date.now();
         setTrouble(false);
         setProgram(p);
       },
       (err) => {
-        asking.current = false;
+        done();
         console.error(err);
         if (run.current !== mine) return;
         setTrouble(true);
