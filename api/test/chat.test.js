@@ -18,11 +18,16 @@ const request = ({ session = NICK, query = {}, body, type = "application/json" }
 });
 const quiet = () => {};
 
-/** A schedule with Frasier on from T0 - 10 min to T0 + 20 min. */
-async function scheduleWithFrasier() {
+const FRASIER = T0 - 600_000; // Frasier S2 E12 is on from 10 minutes ago...
+const MOVIE = FRASIER - 7_200_000; // ...after a 2-hour movie.
+
+/** A schedule with a movie, then Frasier from T0 - 10 min to T0 + 20 min. The episode's numbers
+ * are only in its subtitle, as in programs made before they were kept, unless `numbered`. */
+async function scheduleWithFrasier({ numbered = false } = {}) {
   const schedule = memoryStore();
-  const start = T0 - 600_000;
-  await schedule.append([{ start, end: start + 1_800_000, item: "e1", title: "Frasier", subtitle: "S2 · E12 · Roz in the Doghouse" }], start + 1_800_000);
+  const frasier = { start: FRASIER, end: FRASIER + 1_800_000, item: "e1", title: "Frasier", subtitle: "S2 · E12 · Roz in the Doghouse" };
+  const movie = { start: MOVIE, end: FRASIER, item: "m1", title: "Jurassic World", subtitle: "2015", season: -1, episode: -1 };
+  await schedule.append([movie, numbered ? { ...frasier, season: 2, episode: 12 } : frasier], FRASIER + 1_800_000);
   return schedule;
 }
 
@@ -32,21 +37,53 @@ test("signed out, chat can be neither read nor posted to", async () => {
   assert.equal((await postChat(request({ session: null, body: { text: "hi" } }), settings, quiet, deps)).status, 401);
 });
 
-test("the server stamps who sent it, what was on and how far in", async () => {
+test("without the sender's position, the server stamps who sent it, what the schedule has on, and how far in", async () => {
+  for (const numbered of [false, true]) {
+    const deps = { store: memoryChat(), schedule: await scheduleWithFrasier({ numbered }), clock: () => T0 };
+    const res = await postChat(request({ body: { text: "  ha!  ", name: "Someone else" } }), settings, quiet, deps);
+    assert.equal(res.status, 201);
+    assert.deepEqual(
+      { ...res.jsonBody, id: undefined },
+      { id: undefined, name: "Nick", text: "ha!", at: T0, title: "Frasier", season: 2, episode: 12, position: 600, showAt: T0, mine: true },
+    );
+  }
+});
+
+test("a message is stamped with where the sender's own picture was, even behind the schedule", async () => {
   const deps = { store: memoryChat(), schedule: await scheduleWithFrasier(), clock: () => T0 };
-  const res = await postChat(request({ body: { text: "  ha!  ", name: "Someone else", position: 1 } }), settings, quiet, deps);
-  assert.equal(res.status, 201);
-  assert.deepEqual(
-    { ...res.jsonBody, id: undefined },
-    { id: undefined, name: "Nick", text: "ha!", at: T0, title: "Frasier", subtitle: "S2 · E12 · Roz in the Doghouse", position: 600, mine: true },
-  );
+  const post = (body) => postChat(request({ body: { text: "ha", ...body } }), settings, quiet, deps).then((r) => r.jsonBody);
+
+  const behind = await post({ program: FRASIER, position: 540.7 }); // A minute behind.
+  assert.deepEqual([behind.title, behind.season, behind.episode, behind.position], ["Frasier", 2, 12, 540]);
+  assert.equal(behind.showAt, FRASIER + 540_000);
+
+  const stillOnTheMovie = await post({ program: MOVIE, position: 7100 });
+  assert.deepEqual([stillOnTheMovie.title, stillOnTheMovie.season, stillOnTheMovie.position], ["Jurassic World", null, 7100]);
+});
+
+test("a position that doesn't fit the schedule falls back to what's on", async () => {
+  const deps = { store: memoryChat(), schedule: await scheduleWithFrasier(), clock: () => T0 };
+  const post = (body) => postChat(request({ body: { text: "ha", ...body } }), settings, quiet, deps).then((r) => r.jsonBody);
+  for (const body of [
+    { program: FRASIER + 1, position: 10 }, // No program starts then.
+    { program: FRASIER, position: 1801 }, // Past its end.
+    { program: FRASIER, position: -5 },
+    { program: String(FRASIER), position: 10 },
+    { program: FRASIER, position: "10" },
+  ]) {
+    const m = await post(body);
+    assert.deepEqual([m.title, m.position, m.showAt], ["Frasier", 600, T0], JSON.stringify(body));
+  }
+  // Nor a program long over: the movie, read two hours after it ended.
+  const later = { store: memoryChat(), schedule: await scheduleWithFrasier(), clock: () => FRASIER + 7_200_000 };
+  const old = await postChat(request({ body: { text: "ha", program: MOVIE, position: 60 } }), settings, quiet, later);
+  assert.equal(old.jsonBody.title, ""); // And nothing is on by then.
 });
 
 test("with nothing on, a message says so", async () => {
   const deps = { store: memoryChat(), schedule: memoryStore(), clock: () => T0 };
   const res = await postChat(request({ body: { text: "anyone?" } }), settings, quiet, deps);
-  assert.equal(res.jsonBody.title, "");
-  assert.equal(res.jsonBody.position, null);
+  assert.deepEqual([res.jsonBody.title, res.jsonBody.season, res.jsonBody.position, res.jsonBody.showAt], ["", null, null, T0]);
 });
 
 test("empty, too long, or not JSON is refused", async () => {

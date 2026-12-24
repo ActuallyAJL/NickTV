@@ -1,15 +1,25 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+/** A message, stamped with what its sender's picture showed: a title, season and episode for an
+ * episode, and seconds into it. `showAt` is that moment by the schedule, which orders the chat. */
 export type Message = {
   id: string;
   name: string;
   text: string;
   at: number;
   title: string;
-  subtitle: string;
-  position: number | null; // Seconds into what was on.
+  season: number | null;
+  episode: number | null;
+  position: number | null;
+  showAt: number;
   mine: boolean;
 };
+
+/** Where the sender's picture was: a program's start (ms) and seconds into it. */
+export type Where = { program?: number; position?: number };
+
+// By what the senders were watching, not by who sent first; arrival breaks ties.
+const inOrder = (a: Message, b: Message) => a.showAt - b.showAt || (a.id < b.id ? -1 : 1);
 
 const LONGEST = 500; // As the API allows.
 const OPEN_MS = 3000; // How often to ask for new messages while the chat is open...
@@ -37,9 +47,8 @@ export function useChat(open: boolean) {
       const ids = new Set(had.map((m) => m.id));
       const added = found.filter((m) => !ids.has(m.id));
       if (!added.length) return had;
-      const all = [...had, ...added].sort((a, b) => (a.id < b.id ? -1 : 1));
-      newest.current = all[all.length - 1].at;
-      return all;
+      newest.current = Math.max(newest.current ?? 0, ...added.map((m) => m.at));
+      return [...had, ...added].sort(inOrder);
     });
   }, []);
 
@@ -63,7 +72,7 @@ export function useChat(open: boolean) {
     };
   }, [open, add]);
 
-  const last = messages.at(-1)?.id ?? null;
+  const last = messages.reduce<string | null>((max, m) => (max === null || m.id > max ? m.id : max), null);
   useEffect(() => {
     if (loaded && (open || seen === null)) setSeen(last ?? ""); // "" sorts before every id.
   }, [loaded, open, last, seen]);
@@ -71,11 +80,11 @@ export function useChat(open: boolean) {
   const unseen = seen === null ? 0 : messages.filter((m) => !m.mine && m.id > seen).length;
 
   const send = useCallback(
-    async (text: string) => {
+    async (text: string, where: Where = {}) => {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text, ...where }),
       });
       if (res.status === 401) location.reload();
       if (!res.ok) throw new Error(`/api/chat: ${res.status}`);
@@ -89,12 +98,14 @@ export function useChat(open: boolean) {
 
 const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
-/** "12:05 in", or "1:02:05 in". */
-function into(seconds: number) {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = String(seconds % 60).padStart(2, "0");
-  return h ? `${h}:${String(m).padStart(2, "0")}:${s} in` : `${m}:${s} in`;
+/** "Frasier-S2E12@0:12:05", or "Jurassic World@1:02:05" for a movie: hours unpadded. */
+function stamp(m: Message) {
+  if (!m.title) return "";
+  const episode = m.season !== null && m.episode !== null ? `-S${m.season}E${m.episode}` : "";
+  if (m.position === null) return m.title + episode;
+  const h = Math.floor(m.position / 3600);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${m.title}${episode}@${h}:${two(Math.floor((m.position % 3600) / 60))}:${two(m.position % 60)}`;
 }
 
 /** The chat panel: messages with what was on when each was sent, and a box to write in. */
@@ -166,15 +177,12 @@ export default function Chat({
         {messages.map((m) => (
           <li key={m.id} className={m.mine ? "tv-chat-mine" : undefined}>
             <p className="tv-chat-who">
-              <strong>{m.name}</strong> <time dateTime={new Date(m.at).toISOString()}>{time.format(m.at)}</time>
+              <strong>{m.name}</strong>{" "}
+              <time dateTime={new Date(m.at).toISOString()} title={`Sent at ${time.format(m.at)}`}>
+                {stamp(m) || time.format(m.at)}
+              </time>
             </p>
             <p className="tv-chat-text">{m.text}</p>
-            {m.title && (
-              <p className="tv-chat-during">
-                {m.title}
-                {m.position !== null && ` · ${into(m.position)}`}
-              </p>
-            )}
           </li>
         ))}
       </ol>

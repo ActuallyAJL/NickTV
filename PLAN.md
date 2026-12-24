@@ -29,8 +29,11 @@ or may not come back as a second mode.
   had already been playing. Fill in the rest in the background. Nobody waits for the full schedule.
 - **Viewers** can see the next **24 hours** and no further. The API enforces this, not the page.
 - **Admins** can edit the schedule.
-- **Chat:** each message records the username, what was playing, and how far into it the message
-  arrived. The server fills in all three.
+- **Chat:** each message records the username, what the sender's own picture was showing, and how
+  far into it, shown as `Show-S2E12@0:12:05` (`Title@1:02:05` for a movie). The picture may lag
+  the schedule, so the page sends its program and position; the server checks them against the
+  schedule (or uses what's on) and fills in the name and title itself. The chat is ordered by that
+  moment in the program, not by who sent first.
 
 ---
 
@@ -84,7 +87,7 @@ or may not come back as a second mode.
       Apps can't hold a live connection. Costs nothing extra; Azure Web PubSub's free tier is the next
       step if it feels slow
 - [x] Chat panel over the picture, with a count of new messages on its button
-- [ ] Deployed: the `chat` table in Azure (the API also makes it on first use)
+- [x] Deployed: the `chat` table in Azure (the API also makes it on first use)
 - [ ] Limit how fast one person can post
 
 ---

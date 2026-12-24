@@ -10,7 +10,8 @@ export const BATCH = 40; // Most programs added per top-up: one transaction, and
 const SHORTEST = HOUR / 2; // For guessing how many programs fill a gap; extra picks go unused.
 const JOIN_LATEST = 0.8; // A cold start begins somewhere in the first 80%, as if already on.
 
-/** A program: { start, end } in ms since 1970, the Plex item, and how to show it. */
+/** A program: { start, end } in ms since 1970, the Plex item, how to show it, and for an episode its
+ * season and episode numbers (-1 for a movie). */
 function program(item, start) {
   const episode = item.type === "episode";
   return {
@@ -19,7 +20,17 @@ function program(item, start) {
     item: String(item.ratingKey),
     title: episode ? item.grandparentTitle : item.title,
     subtitle: episode ? `S${item.parentIndex} · E${item.index} · ${item.title}` : item.year ? String(item.year) : "",
+    season: episode ? (item.parentIndex ?? -1) : -1,
+    episode: episode ? (item.index ?? -1) : -1,
   };
+}
+
+/** A program's season and episode, or nulls. Programs made before they were kept have them only in
+ * the subtitle. */
+export function episodeOf(p) {
+  if (p.season >= 0 && p.episode >= 0) return { season: p.season, episode: p.episode };
+  const [, season, episode] = /^S(\d+) · E(\d+)/.exec(p.subtitle ?? "") ?? [];
+  return season ? { season: Number(season), episode: Number(episode) } : { season: null, episode: null };
 }
 
 /**
@@ -98,8 +109,9 @@ function tableStore(connection) {
       await open();
       const filter = odata`PartitionKey eq ${PARTITION} and RowKey ge ${rowKey(Math.max(0, from))} and RowKey lt ${rowKey(to)}`;
       const found = [];
-      for await (const { start, end, item, title, subtitle } of table.listEntities({ queryOptions: { filter } })) {
-        found.push({ start, end, item, title, subtitle });
+      for await (const row of table.listEntities({ queryOptions: { filter } })) {
+        const { start, end, item, title, subtitle, season, episode } = row;
+        found.push({ start, end, item, title, subtitle, season, episode });
       }
       return found;
     },

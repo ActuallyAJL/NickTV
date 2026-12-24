@@ -43,8 +43,10 @@ its own and Plex won't let other sites' scripts read its streams, so Firefox can
 
 ## Chat
 
-`POST /api/chat` stores a message in the `chat` table; the server stamps who sent it, what was on
-and how far into it. Static Web Apps' functions can't keep a connection open, so the page asks
+`POST /api/chat` stores a message in the `chat` table, stamped `Show-S2E12@0:12:05` with where the
+sender's own picture was, which can lag the schedule. The page sends its program and position; the
+server takes them only if they fit the schedule, else uses what's on, and adds the name and title
+itself. Messages are ordered by that moment in the program, not by who sent first. Static Web Apps' functions can't keep a connection open, so the page asks
 `GET /api/chat?since=…` for new messages every 3 seconds while the chat is open and every 15
 while it's closed (for the count on its button), and not at all in a hidden tab. Arriving shows the
 last 50 messages from the past 6 hours. Messages are kept; nothing deletes them yet.

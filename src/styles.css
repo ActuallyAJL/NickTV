@@ -289,7 +289,6 @@ html, body, #root { height: 100%; margin: 0; }
 .tv-chat-who time { margin-left: 4px; color: rgb(255 255 255 / 0.55); font-size: 12px; }
 .tv-chat-mine .tv-chat-who strong { color: #e5a00d; }
 .tv-chat-text { font-size: 15px; line-height: 1.35; white-space: pre-wrap; }
-.tv-chat-during { margin-top: 2px !important; font-size: 12px; color: rgb(255 255 255 / 0.5); }
 .tv-chat form {
   display: flex;
   flex-wrap: wrap;

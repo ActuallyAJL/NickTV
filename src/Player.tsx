@@ -63,6 +63,7 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
   const asking = useRef<number | null>(null);
   const skew = useRef(0); // The server's clock minus this one's.
   const retuned = useRef(0); // When it last tuned in again for falling behind.
+  const first = useRef<number | null>(null); // The picture's time when this program started showing.
   const next = useCallback(() => {
     const mine = run.current;
     if (asking.current === mine) return;
@@ -158,17 +159,17 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
     const serverNow = () => Date.now() + skew.current;
     const ends = setTimeout(next, Math.max(0, program.end + LATE_MS - serverNow()));
 
-    let first: number | null = null; // The picture's time when it started, so it counts from there.
+    first.current = null; // Counts from where the picture starts, as the stream may not begin at 0.
     let late = 0; // How far behind the schedule it was when it started, in seconds.
-    const behind = () => (serverNow() - program.start) / 1000 - (program.offset + (el.currentTime - (first ?? 0)));
+    const behind = () => (serverNow() - program.start) / 1000 - (program.offset + (el.currentTime - (first.current ?? 0)));
     const started = () => {
-      if (first !== null) return;
-      first = el.currentTime;
+      if (first.current !== null) return;
+      first.current = el.currentTime;
       late = behind();
     };
     el.addEventListener("playing", started);
     const check = setInterval(() => {
-      if (first === null) return;
+      if (first.current === null) return;
       if (behind() - late > BEHIND_S && Date.now() - retuned.current > RETUNE_MS) {
         retuned.current = Date.now();
         next();
@@ -227,6 +228,16 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
 
   const quiet = muted || needsTap || volume === 0;
   const closePanel = useCallback(() => setPanel(null), []);
+
+  // Where this viewer's picture is, which may lag the schedule: chat messages are stamped with it.
+  const sendChat = useCallback(
+    (text: string) => {
+      const el = video.current;
+      const showing = program && el && first.current !== null;
+      return chat.send(text, showing ? { program: program.start, position: program.offset + el.currentTime - first.current! } : {});
+    },
+    [program, chat.send],
+  );
 
   return (
     <main className={`tv${showBar || panel ? "" : " tv-idle"}`}>
@@ -320,7 +331,7 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
       </div>
 
       {panel === "schedule" && <Guide onClose={closePanel} />}
-      {panel === "chat" && <Chat messages={chat.messages} send={chat.send} onClose={closePanel} />}
+      {panel === "chat" && <Chat messages={chat.messages} send={sendChat} onClose={closePanel} />}
     </main>
   );
 }

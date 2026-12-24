@@ -4,12 +4,14 @@ import { randomBytes } from "node:crypto";
 import { TableClient, odata } from "@azure/data-tables";
 import { getSession } from "./auth.js";
 import { scheduleStore } from "./channel.js";
-import { onAt } from "./schedule.js";
+import { episodeOf, onAt, programsBetween } from "./schedule.js";
 
 export const LONGEST = 500; // Characters in a message.
 export const HISTORY = 6 * 3_600_000; // How far back someone arriving sees.
 export const FIRST = 50; // At most this many messages on arriving.
 export const MOST = 200; // At most this many in one answer.
+const BEHIND = 3_600_000; // A viewer's picture may be this far behind the schedule (ms)...
+const AHEAD = 60_000; // ...or this far ahead, and still count.
 
 const stores = new Map();
 const chatStoreFor = (settings) => {
@@ -18,14 +20,18 @@ const chatStoreFor = (settings) => {
 };
 
 // What the page gets: the poster's name but not their Plex ID, and whether it's the reader's own.
+// `showAt` is the scheduled moment of what the sender was seeing: the page sorts by it, so a
+// message lands where it belongs in the program, not where its sender's picture happened to be.
 const shown = (m, session) => ({
   id: m.id,
   name: m.name,
   text: m.text,
   at: m.at,
   title: m.title,
-  subtitle: m.subtitle,
+  season: m.season,
+  episode: m.episode,
   position: m.position,
+  showAt: m.showAt,
   mine: m.userId === session.id,
 });
 
@@ -49,8 +55,11 @@ export async function readChat(request, settings, log, deps = {}) {
 }
 
 /**
- * POST /api/chat { text } → the stored message. The server fills in who sent it, what was on, and
- * how far into it (seconds), so nobody can claim otherwise.
+ * POST /api/chat { text, program?, position? } → the stored message. `program` (its start, in ms)
+ * and `position` (seconds into it) say where the sender's own picture was, which may lag the
+ * schedule. The server takes them only if that program is in the schedule, around now, and the
+ * position falls inside it; otherwise it uses what the schedule has on. Either way the title,
+ * season and episode come from the schedule and the name from the session.
  */
 export async function postChat(request, settings, log, deps = {}) {
   const { clock = Date.now, store = chatStoreFor(settings), schedule = scheduleStore(settings) } = deps;
@@ -66,22 +75,43 @@ export async function postChat(request, settings, log, deps = {}) {
   if (text.length > LONGEST) return { status: 400, jsonBody: { error: "too-long" } };
 
   const at = clock();
-  const on = await onAt(schedule, at);
+  const where = (await watching(schedule, body, at)) ?? (await scheduled(schedule, at));
+  const { season, episode } = where ? episodeOf(where.program) : { season: null, episode: null };
   const message = {
-    id: `m${String(at).padStart(15, "0")}-${randomBytes(4).toString("hex")}`, // Sorts by time.
+    id: `m${String(at).padStart(15, "0")}-${randomBytes(4).toString("hex")}`, // Sorts by arrival.
     userId: session.id,
     name: session.name,
     text,
     at,
-    title: on?.title ?? "",
-    subtitle: on?.subtitle ?? "",
-    position: on ? Math.max(0, Math.floor((at - on.start) / 1000)) : null,
+    title: where?.program.title ?? "",
+    season,
+    episode,
+    position: where?.position ?? null,
+    showAt: where ? where.program.start + where.position * 1000 : at,
   };
   await store.add(message);
   return { status: 201, jsonBody: shown(message, session) };
 }
 
-// Storage: one row per message, keyed by its id, so a time range is a key range.
+/** Where the sender says their picture was, if it checks out against the schedule. */
+async function watching(schedule, body, at) {
+  const start = body.program;
+  const position = typeof body.position === "number" ? Math.floor(body.position) : NaN;
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(position) || position < 0) return null;
+  const program = (await programsBetween(schedule, start, start + 1)).find((p) => p.start === start);
+  if (!program || program.start > at + AHEAD || program.end < at - BEHIND) return null;
+  if (position * 1000 > program.end - program.start) return null;
+  return { program, position };
+}
+
+/** What the schedule has on at `at`. */
+async function scheduled(schedule, at) {
+  const program = await onAt(schedule, at);
+  return program && { program, position: Math.max(0, Math.floor((at - program.start) / 1000)) };
+}
+
+// Storage: one row per message, keyed by its id, so a time range is a key range. Table Storage
+// can't hold nulls, so a missing number is kept as -1.
 
 const PARTITION = "chat";
 const keyAt = (at) => `m${String(Math.max(0, at)).padStart(15, "0")}`;
@@ -100,15 +130,35 @@ function tableChat(connection) {
   return {
     async add({ id, ...data }) {
       await open();
-      await table.createEntity({ partitionKey: PARTITION, rowKey: id, ...data, position: data.position ?? -1 });
+      const { season, episode, position } = data;
+      await table.createEntity({
+        partitionKey: PARTITION,
+        rowKey: id,
+        ...data,
+        season: season ?? -1,
+        episode: episode ?? -1,
+        position: position ?? -1,
+      });
     },
     async since(at) {
       await open();
       const filter = odata`PartitionKey eq ${PARTITION} and RowKey ge ${keyAt(at)}`;
       const found = [];
       for await (const row of table.listEntities({ queryOptions: { filter } })) {
-        const { rowKey: id, userId, name, text, at: stamp, title, subtitle, position } = row;
-        found.push({ id, userId, name, text, at: stamp, title, subtitle, position: position < 0 ? null : position });
+        const { rowKey: id, userId, name, text, at: stamp, title, showAt } = row;
+        const number = (n) => (typeof n === "number" && n >= 0 ? n : null);
+        found.push({
+          id,
+          userId,
+          name,
+          text,
+          at: stamp,
+          title,
+          season: number(row.season),
+          episode: number(row.episode),
+          position: number(row.position),
+          showAt: showAt ?? stamp,
+        });
       }
       return found;
     },
