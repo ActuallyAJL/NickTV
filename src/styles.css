@@ -158,8 +158,9 @@ html, body, #root { height: 100%; margin: 0; }
   position: absolute;
   inset: auto 0 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 24px;
+  gap: 12px 24px;
   padding: 48px 24px max(20px, env(safe-area-inset-bottom));
   background: linear-gradient(transparent, rgb(0 0 0 / 0.75));
   transition: opacity 0.3s;
@@ -177,6 +178,29 @@ html, body, #root { height: 100%; margin: 0; }
 .tv-now strong { font-size: 18px; }
 .tv-now span { font-size: 14px; opacity: 0.8; }
 .tv-now > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* How far into what's on: a row of its own across the top of the bar. */
+.tv-progress {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: rgb(255 255 255 / 0.85);
+}
+.tv-progress-track {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.25);
+  overflow: hidden;
+}
+.tv-progress-track > div {
+  height: 100%;
+  background: #e5a00d;
+  transition: width 1s linear;
+}
 
 .tv-volume {
   display: flex;
@@ -259,7 +283,7 @@ html, body, #root { height: 100%; margin: 0; }
   flex: 1;
   overflow-y: auto;
   margin: 0;
-  padding: 8px 0 140px; /* Room to scroll the last programs up past the bar. */
+  padding: 8px 0 170px; /* Room to scroll the last programs up past the bar. */
   list-style: none;
 }
 .tv-guide li {
@@ -298,7 +322,7 @@ html, body, #root { height: 100%; margin: 0; }
 .tv-panel-note { padding: 20px; margin: 0; opacity: 0.8; }
 
 /* The chat ends above the bar, so its box is always in sight. */
-.tv-chat { bottom: 110px; border-bottom-left-radius: 12px; }
+.tv-chat { bottom: 140px; border-bottom-left-radius: 12px; }
 .tv-chat ol { padding-bottom: 8px; }
 .tv-chat li { padding: 8px 20px; }
 .tv-chat li p { margin: 0; overflow-wrap: anywhere; }
@@ -369,5 +393,5 @@ html, body, #root { height: 100%; margin: 0; }
   .tv-bar { flex-wrap: wrap; gap: 12px; }
   .tv-now { flex-basis: 100%; }
   .tv-volume input { width: 100px; }
-  .tv-chat { bottom: 160px; } /* The bar takes two rows here. */
+  .tv-chat { bottom: 190px; } /* The bar takes three rows here. */
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { clockOf } from "./time";
 
 /** A message, stamped with what its sender's picture showed: a title, season and episode for an
  * episode, and seconds into it. `showAt` is that moment by the schedule, which orders the chat. */
@@ -104,11 +105,7 @@ function stamp(m: Message) {
   if (!m.title) return "";
   const episode = m.season !== null && m.episode !== null ? `-S${m.season}E${m.episode}` : "";
   if (m.position === null) return m.title + episode;
-  const h = Math.floor(m.position / 3600);
-  const min = Math.floor((m.position % 3600) / 60);
-  const two = (n: number) => String(n).padStart(2, "0");
-  const clock = h > 0 ? `${h}:${two(min)}` : String(min);
-  return `${m.title}${episode}@${clock}:${two(m.position % 60)}`;
+  return `${m.title}${episode}@${clockOf(m.position)}`;
 }
 
 /** The chat panel: messages with what was on when each was sent, and a box to write in. */

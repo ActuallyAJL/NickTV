@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import type { User } from "./auth";
 import Chat, { useChat } from "./Chat";
 import { measureClock } from "./clock";
 import Guide from "./Guide";
 import Screen, { type Meter, type Program } from "./Screen";
 import SyncReadout from "./SyncReadout";
+import { clockOf } from "./time";
 
 type Tuned = Program & { key: number };
 
@@ -40,6 +41,35 @@ function savedVolume(): number {
 function savedStartup(): number {
   const saved = Number(localStorage.getItem(STARTUP_KEY));
   return Number.isFinite(saved) && saved > 0 ? saved : 10;
+}
+
+/** How far into what's on this viewer's picture is, as a bar and "12:05 / 22:30". By the schedule
+ * until the picture starts. */
+function Progress({ program, meter, serverNow }: { program: Program; meter: MutableRefObject<Meter>; serverNow: () => number }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const length = (program.end - program.start) / 1000;
+  const at = Math.min(length, Math.max(0, meter.current.position ?? (serverNow() - program.start) / 1000));
+  return (
+    <div className="tv-progress">
+      <span>{clockOf(at)}</span>
+      <div
+        className="tv-progress-track"
+        role="progressbar"
+        aria-label="Progress"
+        aria-valuemin={0}
+        aria-valuemax={Math.round(length)}
+        aria-valuenow={Math.round(at)}
+        aria-valuetext={`${clockOf(at)} of ${clockOf(length)}`}
+      >
+        <div style={{ width: `${(at / length) * 100}%` }} />
+      </div>
+      <span>{clockOf(length)}</span>
+    </div>
+  );
 }
 
 /**
@@ -291,6 +321,7 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
       )}
 
       <div className="tv-bar">
+        {program && <Progress program={program} meter={meter} serverNow={serverNow} />}
         <div className="tv-now">
           {program && (
             <>

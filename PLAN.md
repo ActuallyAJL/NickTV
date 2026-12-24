@@ -94,8 +94,8 @@ or may not come back as a second mode.
       beyond that, a new tune-in 10 s behind)
 - [x] Measure it: each page reports its gap every 20 s; `?sync` shows everyone's
 - [ ] Check how far apart viewers really are, on different devices and networks (`?sync`)
-- [ ] A progress bar and timer for what's on (`12:05 / 22:30`), in the bar with the title, from
-      where the viewer's own picture is
+- [x] A progress bar and timer for what's on (`12:05 … 22:30`), across the top of the bar, from
+      where the viewer's own picture is (by the schedule until it starts)
 - [x] Tapping or clicking the page shows the bar and buttons, like moving the mouse does; a second
       tap on the picture (not the bar or a panel) hides them again, as video players do
 - [ ] A fullscreen button in the bar (the Fullscreen API on the whole page, so the bar and panels
