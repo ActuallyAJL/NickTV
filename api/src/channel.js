@@ -1,46 +1,59 @@
-// The channel: what's on, and where to watch it from. No schedule yet: each program is picked at
-// random when the last one ends, and nobody can choose or skip.
+// The channel: what's on, and where to watch it from. Everyone watches the same schedule
+// (schedule.js), at the same point, and nobody can choose or skip.
 import { randomUUID } from "node:crypto";
 import { getDeviceId, getSession } from "./auth.js";
-import { pickRandomItem, startStream } from "./plex.js";
+import { pickRandomItems, startStream } from "./plex.js";
+import { GUIDE, onAt, openStore, programsBetween, topUp } from "./schedule.js";
 
-// Joining starts somewhere in the first 80%, as if it had been on for a while (PLAN.md, cold start).
-const JOIN_LATEST = 0.8;
+// Tuning in during a program's last moments gets the next one instead.
+const LEAD = 2000;
+
+const stores = new Map();
+const storeFor = (settings) => {
+  if (!stores.has(settings.TABLE_STORAGE)) stores.set(settings.TABLE_STORAGE, openStore(settings.TABLE_STORAGE));
+  return stores.get(settings.TABLE_STORAGE);
+};
 
 /**
- * GET /api/channel/tune-in → { title, subtitle, duration, url } in seconds, where `url` is an HLS
- * stream already at the right point. `?join` is for arriving: it starts partway through.
+ * GET /api/channel/tune-in → { title, subtitle, start, end, offset, now, url }: what's on, when it
+ * started and ends (ms since 1970, by the server's clock, which `now` gives), and an HLS stream of it
+ * already `offset` seconds in. Also tops up the schedule, as watching is what keeps it going.
  */
-export async function tuneIn(request, settings, log, fetch = globalThis.fetch, random = Math.random) {
+export async function tuneIn(request, settings, log, deps = {}) {
+  const { fetch = globalThis.fetch, random = Math.random, clock = Date.now, store = storeFor(settings) } = deps;
   const session = getSession(request, settings);
   if (!session) return { status: 401, jsonBody: { error: "signed-out" } };
   const clientId = getDeviceId(request) ?? randomUUID();
   const server = session.plexUrl;
 
   try {
-    const item = await pickRandomItem(server, clientId, session.plexToken, fetch, random);
-    if (!item) return { status: 404, jsonBody: { error: "empty" } };
+    const now = clock();
+    const pick = (count) => pickRandomItems(server, clientId, session.plexToken, count, fetch, random);
+    await topUp(store, pick, now, random);
+    const on = await onAt(store, now + LEAD);
+    if (!on) return { status: 404, jsonBody: { error: "empty" } };
 
-    const duration = Math.floor((item.duration ?? 0) / 1000);
-    const offset = request.query.has("join") ? Math.floor(random() * duration * JOIN_LATEST) : 0;
-    const url = await startStream(
-      server,
-      clientId,
-      session.plexToken,
-      { item: item.ratingKey, offset, session: randomUUID() },
-      fetch,
-    );
-    return { status: 200, jsonBody: { ...describe(item), duration: duration - offset, url } };
+    const offset = Math.max(0, Math.floor((now - on.start) / 1000));
+    const stream = { item: on.item, offset, session: randomUUID() };
+    const url = await startStream(server, clientId, session.plexToken, stream, fetch);
+    const { title, subtitle, start, end } = on;
+    return { status: 200, jsonBody: { title, subtitle, start, end, offset, now, url } };
   } catch (err) {
     log(err.message);
     return { status: 502, jsonBody: { error: "failed" } };
   }
 }
 
-/** A movie is "Title (1999)"; an episode is its show, with "S1 · E2 · Episode title" under it. */
-function describe(item) {
-  if (item.type === "episode") {
-    return { title: item.grandparentTitle, subtitle: `S${item.parentIndex} · E${item.index} · ${item.title}` };
-  }
-  return { title: item.title, subtitle: item.year ? String(item.year) : "" };
+/** GET /api/channel/guide → { now, programs: [{ title, subtitle, start, end }] } for the next 24 hours. */
+export async function guide(request, settings, log, deps = {}) {
+  const { clock = Date.now, store = storeFor(settings) } = deps;
+  if (!getSession(request, settings)) return { status: 401, jsonBody: { error: "signed-out" } };
+  const now = clock();
+  const programs = (await programsBetween(store, now, now + GUIDE)).map(({ title, subtitle, start, end }) => ({
+    title,
+    subtitle,
+    start,
+    end,
+  }));
+  return { status: 200, jsonBody: { now, programs } };
 }

@@ -18,7 +18,8 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 // App settings: scripts/deployAzure.ps1 in Azure, api/local.settings.json on this machine.
 // PLEX_URL is optional: it overrides the server's address, for working on the server's own machine.
-const SETTINGS = ["PLEX_SERVER_ID", "PLEX_OWNER_ID", "SESSION_SECRET", "SITE_URL"];
+// TABLE_STORAGE holds the schedule: a connection string, or "memory" on one machine.
+const SETTINGS = ["PLEX_SERVER_ID", "PLEX_OWNER_ID", "SESSION_SECRET", "SITE_URL", "TABLE_STORAGE"];
 
 export function readSettings(env) {
   const missing = SETTINGS.filter((name) => !env[name]);

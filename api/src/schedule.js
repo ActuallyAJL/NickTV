@@ -1,0 +1,142 @@
+// The channel's schedule: one list of programs, the same for everyone, each starting when the last
+// one ends. It is only made while someone is watching (PLAN.md, "Rules for the channel").
+import { TableClient, odata } from "@azure/data-tables";
+
+const HOUR = 60 * 60 * 1000;
+export const AHEAD = 168 * HOUR; // Always topped up this far ahead.
+export const GUIDE = 24 * HOUR; // How far ahead viewers may look.
+const LONGEST = 24 * HOUR; // No program runs longer, so this far back finds the one that's on.
+export const BATCH = 40; // Most programs added per top-up: one transaction, and quick enough to wait for.
+const SHORTEST = HOUR / 2; // For guessing how many programs fill a gap; extra picks go unused.
+const JOIN_LATEST = 0.8; // A cold start begins somewhere in the first 80%, as if already on.
+
+/** A program: { start, end } in ms since 1970, the Plex item, and how to show it. */
+function program(item, start) {
+  const episode = item.type === "episode";
+  return {
+    start,
+    end: start + item.duration,
+    item: String(item.ratingKey),
+    title: episode ? item.grandparentTitle : item.title,
+    subtitle: episode ? `S${item.parentIndex} · E${item.index} · ${item.title}` : item.year ? String(item.year) : "",
+  };
+}
+
+/**
+ * Tops the schedule up to AHEAD from `now`, if it's running low. `pick(n)` gives up to n random
+ * Plex items with a duration. When several viewers do this at once, one wins and the others read
+ * its result and go on from there, so programs never overlap.
+ */
+export async function topUp(store, pick, now, random = Math.random) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const tail = await store.readTail();
+    let end = tail && tail.end > now ? tail.end : null; // null: nothing on now (new, or ran out).
+    if (end !== null && end >= now + AHEAD) return;
+
+    // Only about as many as the gap needs: once it's full, each program that ends adds one or two.
+    const gap = end === null ? AHEAD : now + AHEAD - end;
+    const programs = [];
+    for (const item of await pick(Math.min(BATCH, Math.ceil(gap / SHORTEST)))) {
+      if (end !== null && end >= now + AHEAD) break;
+      const start = end ?? now - Math.floor(random() * item.duration * JOIN_LATEST);
+      programs.push(program(item, start));
+      end = start + item.duration;
+    }
+    if (!programs.length) return; // Nothing to play.
+    if (await store.append(programs, end, tail?.etag)) return;
+    // Someone else topped it up first. If that left something on, theirs will do: later visits
+    // add the rest. Otherwise try again from what they wrote.
+    const theirs = await store.readTail();
+    if (theirs && theirs.end > now) return;
+  }
+  throw new Error("Schedule: couldn't top it up");
+}
+
+/** Programs on at any time from `from` to `to`, in order. */
+export async function programsBetween(store, from, to) {
+  const found = await store.list(from - LONGEST, to);
+  return found.filter((p) => p.end > from && p.start < to).sort((a, b) => a.start - b.start);
+}
+
+/** What's on at `at`, or null. */
+export async function onAt(store, at) {
+  return (await programsBetween(store, at, at + 1))[0] ?? null;
+}
+
+// Storage. Both kinds keep one row per program (keyed by its start time, so a time range is a key
+// range) and a "tail" row saying where the schedule ends, whose version guards each top-up.
+
+const PARTITION = "channel";
+const TAIL = "tail";
+const rowKey = (start) => `p${String(start).padStart(15, "0")}`; // Sorts by time; "tail" sorts after.
+
+/** TABLE_STORAGE: "memory" (this process only; for working on one machine) or a connection string. */
+export function openStore(connection) {
+  return connection === "memory" ? memoryStore() : tableStore(connection);
+}
+
+function tableStore(connection) {
+  const table = TableClient.fromConnectionString(connection, "schedule", {
+    allowInsecureConnection: connection.includes("UseDevelopmentStorage"), // Azurite is plain HTTP.
+  });
+  let ready; // The table exists in Azure (infra/main.bicep); elsewhere it's made on first use.
+  const open = () => (ready ??= table.createTable().catch((err) => ((ready = undefined), Promise.reject(err))));
+  const lost = (err) => err.statusCode === 409 || err.statusCode === 412;
+
+  return {
+    async readTail() {
+      await open();
+      try {
+        const row = await table.getEntity(PARTITION, TAIL);
+        return { end: row.end, etag: row.etag };
+      } catch (err) {
+        if (err.statusCode === 404) return null;
+        throw err;
+      }
+    },
+    async list(from, to) {
+      await open();
+      const filter = odata`PartitionKey eq ${PARTITION} and RowKey ge ${rowKey(Math.max(0, from))} and RowKey lt ${rowKey(to)}`;
+      const found = [];
+      for await (const { start, end, item, title, subtitle } of table.listEntities({ queryOptions: { filter } })) {
+        found.push({ start, end, item, title, subtitle });
+      }
+      return found;
+    },
+    async append(programs, end, etag) {
+      await open();
+      const row = (key, data) => ({ partitionKey: PARTITION, rowKey: key, ...data });
+      const actions = programs.map((p) => ["create", row(rowKey(p.start), p)]);
+      actions.push(etag ? ["update", row(TAIL, { end }), "Replace", { etag }] : ["create", row(TAIL, { end })]);
+      try {
+        await table.submitTransaction(actions);
+        return true;
+      } catch (err) {
+        if (lost(err)) return false;
+        throw err;
+      }
+    },
+  };
+}
+
+/** The same rules in memory, for tests and for working on one machine. */
+export function memoryStore() {
+  const programs = new Map();
+  let tail = null;
+  let version = 0;
+  return {
+    async readTail() {
+      return tail && { end: tail.end, etag: String(tail.version) };
+    },
+    async list(from, to) {
+      return [...programs.values()].filter((p) => p.start >= from && p.start < to).map((p) => ({ ...p }));
+    },
+    async append(added, end, etag) {
+      if (tail ? etag !== String(tail.version) : etag) return false;
+      if (added.some((p) => programs.has(p.start))) return false;
+      for (const p of added) programs.set(p.start, { ...p });
+      tail = { end, version: ++version };
+      return true;
+    },
+  };
+}

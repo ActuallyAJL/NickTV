@@ -2,14 +2,19 @@ import Hls from "hls.js/light"; // Plain HLS only: no DRM, subtitles tracks or a
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { User } from "./auth";
 
-type Program = { title: string; subtitle: string; duration: number; url: string };
+/** What's on: times in ms by the server's clock (`now` was its time when it answered), and a
+ * stream that starts `offset` seconds into the program. */
+type Program = { title: string; subtitle: string; start: number; end: number; offset: number; now: number; url: string };
 
 const VOLUME_KEY = "nicktv-volume";
 const RETRY_MS = 5000;
 const IDLE_MS = 3000;
+const CHECK_MS = 5000; // How often to compare the picture with the schedule.
+const BEHIND_S = 10; // Further behind than this (buffering, a sleeping laptop) tunes in again...
+const RETUNE_MS = 60_000; // ...but not more often than this.
 
-async function tuneIn(join: boolean): Promise<Program> {
-  const res = await fetch(`/api/channel/tune-in${join ? "?join" : ""}`, { cache: "no-store" });
+async function tuneIn(): Promise<Program> {
+  const res = await fetch("/api/channel/tune-in", { cache: "no-store" });
   if (res.status === 401) location.reload(); // The session ended: back to the sign-in page.
   if (!res.ok) throw new Error(`/api/channel/tune-in: ${res.status}`);
   return res.json();
@@ -36,26 +41,34 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
   // Each mount gets its own run number, so a retry left over from an earlier mount (React mounts
   // twice in development) stops instead of tuning in alongside the new one.
   const run = useRef(0);
-  const next = useCallback((join: boolean) => {
+  const asking = useRef(false); // One tune-in at a time: a program's end and "ended" can coincide.
+  const skew = useRef(0); // The server's clock minus this one's.
+  const retuned = useRef(0); // When it last tuned in again for falling behind.
+  const next = useCallback(() => {
+    if (asking.current) return;
+    asking.current = true;
     const mine = run.current;
-    tuneIn(join).then(
+    tuneIn().then(
       (p) => {
+        asking.current = false;
         if (run.current !== mine) return;
+        skew.current = p.now - Date.now();
         setTrouble(false);
         setProgram(p);
       },
       (err) => {
+        asking.current = false;
         console.error(err);
         if (run.current !== mine) return;
         setTrouble(true);
-        setTimeout(() => run.current === mine && next(join), RETRY_MS);
+        setTimeout(() => run.current === mine && next(), RETRY_MS);
       },
     );
   }, []);
 
   useEffect(() => {
     run.current += 1;
-    next(true);
+    next();
     return () => {
       run.current += 1;
     };
@@ -78,7 +91,7 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
     const failed = (why: unknown) => {
       console.error("Stream failed", why);
       setTrouble(true);
-      setTimeout(() => run.current === mine && next(false), RETRY_MS);
+      setTimeout(() => run.current === mine && next(), RETRY_MS);
     };
 
     // The browser's own HLS comes first (Safari, Chrome and Edge): Plex only lets its own pages
@@ -105,6 +118,33 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
     hls.attachMedia(el);
     hls.on(Hls.Events.MANIFEST_PARSED, start);
     return () => hls.destroy();
+  }, [program, next]);
+
+  // Keep to the schedule: move on when it says the program ends (even if the picture is a little
+  // behind), and tune in again if the picture falls well behind where everyone else is.
+  useEffect(() => {
+    const el = video.current;
+    if (!el || !program) return;
+    const serverNow = () => Date.now() + skew.current;
+    const ends = setTimeout(next, Math.max(0, program.end - serverNow()));
+
+    let first: number | null = null; // The picture's time when it started, so it counts from there.
+    const started = () => (first ??= el.currentTime);
+    el.addEventListener("playing", started);
+    const check = setInterval(() => {
+      if (first === null) return;
+      const showing = program.offset + (el.currentTime - first);
+      const due = (serverNow() - program.start) / 1000;
+      if (due - showing > BEHIND_S && Date.now() - retuned.current > RETUNE_MS) {
+        retuned.current = Date.now();
+        next();
+      }
+    }, CHECK_MS);
+    return () => {
+      clearTimeout(ends);
+      clearInterval(check);
+      el.removeEventListener("playing", started);
+    };
   }, [program, next]);
 
   useEffect(() => {
@@ -161,7 +201,7 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
         playsInline
         disablePictureInPicture
         onPause={(e) => !e.currentTarget.ended && e.currentTarget.play().catch(() => {})}
-        onEnded={() => next(false)}
+        onEnded={next}
         onContextMenu={(e) => e.preventDefault()}
       />
 

@@ -81,8 +81,11 @@ function internetUrl(connections = []) {
 // episodes (not whole shows).
 const PLAYABLE = { movie: 1, show: 4 };
 
-/** One random movie or episode from the libraries this token can see, or null if there are none. */
-export async function pickRandomItem(server, clientId, token, fetch = globalThis.fetch, random = Math.random) {
+/**
+ * Up to `count` different random movies and episodes from the libraries this token can see, each
+ * with a duration. Every item is equally likely, whichever library it is in.
+ */
+export async function pickRandomItems(server, clientId, token, count, fetch = globalThis.fetch, random = Math.random) {
   const get = (path) => call(fetch, `${server}${path}`, { clientId, token }).then((r) => r.MediaContainer);
   const page = (start, size) => `X-Plex-Container-Start=${start}&X-Plex-Container-Size=${size}`;
 
@@ -93,14 +96,29 @@ export async function pickRandomItem(server, clientId, token, fetch = globalThis
       return { path, size: (await get(`${path}&${page(0, 0)}`)).totalSize ?? 0 };
     }),
   );
+  const total = counted.reduce((sum, s) => sum + s.size, 0);
 
-  // Every item is equally likely, whichever library it is in.
-  let n = Math.floor(random() * counted.reduce((sum, s) => sum + s.size, 0));
-  for (const { path, size } of counted) {
-    if (n < size) return (await get(`${path}&${page(n, 1)}`)).Metadata?.[0] ?? null;
-    n -= size;
+  // Distinct positions across all libraries (a repeat moves on to the next free one), then each
+  // one's item, a few at a time.
+  const picks = new Set();
+  while (picks.size < Math.min(count, total)) {
+    let n = Math.floor(random() * total);
+    while (picks.has(n)) n = (n + 1) % total;
+    picks.add(n);
   }
-  return null;
+  const at = (n) => {
+    for (const { path, size } of counted) {
+      if (n < size) return `${path}&${page(n, 1)}`;
+      n -= size;
+    }
+  };
+  const items = [];
+  const queue = [...picks];
+  const worker = async () => {
+    while (queue.length) items.push((await get(at(queue.shift()))).Metadata?.[0]);
+  };
+  await Promise.all(Array.from({ length: 6 }, worker));
+  return items.filter((item) => item?.duration > 0);
 }
 
 /**

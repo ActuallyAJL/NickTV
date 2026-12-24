@@ -8,6 +8,7 @@ const settings = {
   PLEX_OWNER_ID: "7",
   SESSION_SECRET: "test-secret",
   SITE_URL: "https://nicktv.example",
+  TABLE_STORAGE: "memory",
 };
 const USER = { id: 1234, username: "nick", title: "nick", friendlyName: "Nick" };
 const SHARED = {

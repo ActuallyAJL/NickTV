@@ -2,7 +2,8 @@
 // Deploy with scripts/deployAzure.ps1, or as a module of the root deployment
 // (../deployment/main.bicep). App settings, including secrets, are set by the script, never here.
 //
-// One Static Web App (Free) holds both the site and its API (api/, managed functions).
+// One Static Web App (Free) holds both the site and its API (api/, managed functions), and one
+// storage account holds the schedule.
 
 @description('Region for the Static Web App and the CI identity.')
 param location string = 'eastus2'
@@ -25,6 +26,27 @@ resource site 'Microsoft.Web/staticSites@2024-04-01' = {
     tier: 'Free'
   }
   properties: {}
+}
+
+// The channel's schedule (api/src/schedule.js). The API reaches it with a connection string, which
+// the script puts in the app settings as TABLE_STORAGE.
+resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+  name: 'stnicktvprod'
+  location: location
+  sku: {
+    name: 'Standard_LRS'
+  }
+  kind: 'StorageV2'
+}
+
+resource tableService 'Microsoft.Storage/storageAccounts/tableServices@2023-05-01' = {
+  parent: storage
+  name: 'default'
+}
+
+resource schedule 'Microsoft.Storage/storageAccounts/tableServices/tables@2023-05-01' = {
+  parent: tableService
+  name: 'schedule'
 }
 
 // CNAME in the shared zone (another resource group), hence a module.
@@ -77,5 +99,6 @@ resource ciCanDeploySite 'Microsoft.Authorization/roleAssignments@2022-04-01' = 
 }
 
 output staticSiteName string = site.name
+output storageAccountName string = storage.name
 output url string = 'https://${empty(customDomain) ? site.properties.defaultHostname : customDomain}'
 output ciClientId string = ciIdentity.properties.clientId

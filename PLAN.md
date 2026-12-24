@@ -40,9 +40,10 @@ or may not come back as a second mode.
 - [x] Old Function App, plan and storage account deleted
 - [x] Plex sign-in, limited to people who can use one server (replaced Discord sign-in); unit-tested
 - [x] A real Plex sign-in works on this machine
-- [ ] Deployed, with the server's address taken from Plex at each sign-in
+- [x] Deployed, with the server's address taken from Plex at each sign-in (Remote Access on, port 32400 forwarded)
 - [ ] An account without access to the server is refused
-- [ ] Discord application, vault entries and Azure app settings deleted
+- [x] Discord Azure app settings deleted
+- [ ] Discord application and its vault entries deleted
 
 ## Phase 2 — The home screen
 

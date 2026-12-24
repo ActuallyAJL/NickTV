@@ -63,6 +63,9 @@ try {
   $current = (az staticwebapp appsettings list --name $site --resource-group $rg -o json | ConvertFrom-Json).properties
   $settings = @($plex.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" })
   $settings += "SITE_URL=$($out.url.value)"
+  $storage = az storage account show-connection-string --name $out.storageAccountName.value `
+    --resource-group $rg --query connectionString -o tsv
+  $settings += "TABLE_STORAGE=$storage"
   if (-not $current.SESSION_SECRET) {
     $settings += "SESSION_SECRET=$([Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)))"
   }

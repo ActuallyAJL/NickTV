@@ -20,14 +20,22 @@ To switch servers, change `PLEX_SERVER_ID` and `PLEX_OWNER_ID`.
 
 ## Playing
 
-`/api/channel/tune-in` picks a random movie or episode (every one equally likely) from the
-libraries the viewer can see, asks Plex to prepare an HLS stream a browser can play, and returns its
-address. The browser then streams straight from Plex with [hls.js](https://github.com/video-dev/hls.js),
-so the server must be reachable from both the API and every viewer: turn on **Remote Access** in the
+Everyone watches one schedule, at the same point. It lives in Table Storage
+([`api/src/schedule.js`](api/src/schedule.js)): one row per program, back to back, made from random
+movies and episodes (every one equally likely). It is only made while someone watches: each
+`/api/channel/tune-in` (arriving, or a program ending) tops it up to a week ahead, adding only what
+the gap needs. Viewers arriving together can't make two schedules: each top-up is one transaction
+that only succeeds if nobody else's got there first. With nothing on (the first visit, or after a
+week with nobody watching), it starts partway through something, as if it had been on for a while.
+
+Tune-in returns what's on, when it started and ends, and the address of an HLS stream of it from the
+right point. The browser streams straight from Plex, with its own HLS player (Safari, Chrome, Edge),
+moves on when the schedule says, and tunes in again if it falls more than 10 seconds behind.
+`/api/channel/guide` lists the next 24 hours, and no further. The server must be reachable from both the API and every viewer: turn on **Remote Access** in the
 server's settings. Each sign-in asks Plex for the server's current HTTPS address on the internet
 (a `*.plex.direct` name), so a changing home IP address is fine; someone signed in before a change
-has to sign in again. Plex's relay is never used: it is too slow for video. On arrival it starts
-partway through, as if the program had been on for a while.
+has to sign in again. Plex's relay is never used: it is too slow for video. Firefox has no HLS of
+its own and Plex won't let other sites' scripts read its streams, so Firefox can't play it.
 
 The page itself is public and holds nothing private. Anything that is must come from an API that
 checks `getUser()` in [`api/src/auth.js`](api/src/auth.js).
