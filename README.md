@@ -33,8 +33,26 @@ Tune-in returns what's on, when it started and ends, and the address of an HLS s
 right point. The browser streams straight from Plex, with its own HLS player (Safari, Chrome, Edge):
 the video never passes through Azure. Plex converts what browsers can't play (HEVC, for one) to 720p,
 to spare the server and its upload, and the player tells Plex to stop each stream when it moves on.
-A stream starts a few seconds behind the schedule while Plex gets going; the player keeps that lag,
-moves on when the stream ends, and tunes in again if it stalls more than 10 seconds further.
+
+### Keeping everyone in step
+
+- **One clock.** The page sets its clock by the server's (`/api/clock`, asked five times, keeping
+  the quickest answer) and again every 10 minutes.
+- **Starting on time.** Plex takes several seconds to start a stream, so the page asks for one a few
+  seconds ahead (`tune-in?at=`, as long as streams usually take to start in that browser, plus 2 s),
+  gets it going muted and hidden, stops it at the first picture, and plays it at its moment. The next
+  program is got ready the same way behind the current one, so the change happens on the dot.
+- **Staying on time.** Every second the page compares the picture with the schedule: under 0.1 s is
+  in step; up to 2.5 s off it plays up to 5% faster or slower; further behind, it jumps ahead within
+  what it has loaded, and if that isn't enough and it's 10 s behind, it tunes in again (at most once
+  a minute). A stream that shows nothing 20 s after its moment is given up and tuned in again.
+- **Measuring.** Each page reports its gap every 20 s (`POST /api/channel/sync`, a `viewers` table).
+  Add `?sync` to the address to see yours, its speed, the clock's uncertainty and everyone else's.
+
+What it can't see: Plex may start a stream at the nearest keyframe rather than the exact second
+asked for (when it copies the video rather than converting it), which would put everyone on that
+stream a little off without the page knowing.
+
 The **Schedule** button shows the next 24 hours (`/api/channel/guide`), and no further. The server must be reachable from both the API and every viewer: turn on **Remote Access** in the
 server's settings. Each sign-in asks Plex for the server's current HTTPS address on the internet
 (a `*.plex.direct` name), so a changing home IP address is fine; someone signed in before a change
@@ -43,7 +61,7 @@ its own and Plex won't let other sites' scripts read its streams, so Firefox can
 
 ## Chat
 
-`POST /api/chat` stores a message in the `chat` table, stamped `Show-S2E12@0:12:05` with where the
+`POST /api/chat` stores a message in the `chat` table, stamped `Show-S2E12@12:05` (`Movie@1:02:05` past the hour) with where the
 sender's own picture was, which can lag the schedule. The page sends its program and position; the
 server takes them only if they fit the schedule, else uses what's on, and adds the name and title
 itself. Messages are ordered by that moment in the program, not by who sent first. Static Web Apps' functions can't keep a connection open, so the page asks

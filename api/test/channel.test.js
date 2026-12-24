@@ -13,8 +13,8 @@ const HOUR = 3_600_000;
 const T0 = Date.UTC(2026, 11, 24, 20); // A fixed "now".
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
-const request = ({ cookies = { nicktv_session: session, nicktv_device: DEVICE } } = {}) => ({
-  query: new URLSearchParams(),
+const request = ({ cookies = { nicktv_session: session, nicktv_device: DEVICE }, query = {} } = {}) => ({
+  query: new URLSearchParams(query),
   headers: new Headers({ cookie: Object.entries(cookies).map(([k, v]) => `${k}=${v}`).join("; ") }),
 });
 const quiet = () => {};
@@ -90,6 +90,23 @@ test("everyone tuning in sees the same program at the same point", async () => {
   assert.equal(second.jsonBody.title, "Movie 0");
   assert.equal(offsetOf(second), 48 * 60 + 90);
   assert.equal(second.jsonBody.now, now);
+});
+
+test("a stream asked for ahead starts where the schedule will be then, up to a minute ahead", async () => {
+  const deps = { fetch: fakeServer().fetch, store: memoryStore(), clock: () => T0, random: sequence(0, 0.5) };
+  const at = (value) => tune(deps, request({ query: { at: String(value) } }));
+  const now = offsetOf(await tune(deps)); // 48 minutes into Movie 0.
+  assert.equal(offsetOf(await at(T0 + 12_000)), now + 12);
+  assert.equal(offsetOf(await at(T0 + 5 * 60_000)), now + 60, "no further ahead than a minute");
+  assert.equal(offsetOf(await at(T0 - 30_000)), now, "never behind now");
+  assert.equal(offsetOf(await at("soon")), now, "nonsense means now");
+
+  // At the end of a program: the next one, from its very start.
+  const first = (await tune(deps)).jsonBody;
+  const later = { ...deps, clock: () => first.end - 20_000 };
+  const next = await tune(later, request({ query: { at: String(first.end) } }));
+  assert.equal(next.jsonBody.start, first.end);
+  assert.equal(offsetOf(next), 0);
 });
 
 test("the stream is a browser-ready HLS address, with the token sent in a header to start it", async () => {

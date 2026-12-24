@@ -98,14 +98,17 @@ export function useChat(open: boolean) {
 
 const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
-/** "Frasier-S2E12@0:12:05", or "Jurassic World@1:02:05" for a movie: hours unpadded. */
+/** "Frasier-S2E12@12:05", or "Jurassic World@1:02:05" for a movie: no hour under an hour, and
+ * nothing padded at the front. */
 function stamp(m: Message) {
   if (!m.title) return "";
   const episode = m.season !== null && m.episode !== null ? `-S${m.season}E${m.episode}` : "";
   if (m.position === null) return m.title + episode;
   const h = Math.floor(m.position / 3600);
+  const min = Math.floor((m.position % 3600) / 60);
   const two = (n: number) => String(n).padStart(2, "0");
-  return `${m.title}${episode}@${h}:${two(Math.floor((m.position % 3600) / 60))}:${two(m.position % 60)}`;
+  const clock = h > 0 ? `${h}:${two(min)}` : String(min);
+  return `${m.title}${episode}@${clock}:${two(m.position % 60)}`;
 }
 
 /** The chat panel: messages with what was on when each was sent, and a box to write in. */

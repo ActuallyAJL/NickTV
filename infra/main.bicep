@@ -54,6 +54,12 @@ resource chat 'Microsoft.Storage/storageAccounts/tableServices/tables@2023-05-01
   name: 'chat'
 }
 
+// Each viewer's latest report of how far their picture is from the schedule.
+resource viewers 'Microsoft.Storage/storageAccounts/tableServices/tables@2023-05-01' = {
+  parent: tableService
+  name: 'viewers'
+}
+
 // CNAME in the shared zone (another resource group), hence a module.
 module dns 'modules/dns.bicep' = if (!empty(customDomain)) {
   name: 'nicktv-dns-prod'

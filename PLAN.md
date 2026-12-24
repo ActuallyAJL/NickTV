@@ -76,9 +76,14 @@ or may not come back as a second mode.
 - [x] Formats browsers can't play: Plex converts everything to HLS while streaming, at 720p, and the
       player stops each conversion when it moves on (they piled up on the server and stalled it)
 - [x] Play from the schedule instead, so everyone sees the same thing
-- [x] Join at the live position; correct drift against the server's clock (move on at the scheduled
-      end, or when the stream ends, as it starts a few seconds late; tune in again when it stalls more
-      than 10 s further behind, at most once a minute)
+- [x] Join at the live position; correct drift against the server's clock
+- [x] Keep everyone in step: the clock set by the server's (quickest of five), streams asked for a
+      few seconds ahead and held for their moment, the next program ready behind the current one, and
+      drift corrected every second (5% faster or slower under 2.5 s, a jump within what's loaded
+      beyond that, a new tune-in 10 s behind)
+- [x] Measure it: each page reports its gap every 20 s; `?sync` shows everyone's
+- [ ] Check how far apart viewers really are, on different devices and networks (`?sync`)
+- [ ] If that isn't close enough: one live stream for everyone, made once on the Plex server
 
 ## Phase 5 — Live chat
 

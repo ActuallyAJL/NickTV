@@ -7,6 +7,8 @@ import { GUIDE, onAt, openStore, programsBetween, topUp } from "./schedule.js";
 
 // Tuning in during a program's last moments gets the next one instead.
 const LEAD = 2000;
+// The page may ask for a stream that starts showing up to this far ahead (ms), to have it ready.
+export const FURTHEST = 60_000;
 
 const stores = new Map();
 export const scheduleStore = (settings) => {
@@ -15,10 +17,12 @@ export const scheduleStore = (settings) => {
 };
 
 /**
- * GET /api/channel/tune-in → { title, subtitle, start, end, offset, now, url, stop }: what's on, when
- * it started and ends (ms since 1970, by the server's clock, which `now` gives), an HLS stream of it
- * already `offset` seconds in, and the address that ends that stream on the Plex server. Also tops up
- * the schedule, as watching is what keeps it going.
+ * GET /api/channel/tune-in?at=<ms> → { title, subtitle, start, end, offset, now, url, stop }: what's
+ * on at `at`, when it started and ends (ms since 1970, by the server's clock, which `now` gives), an
+ * HLS stream of it from `offset` seconds in, and the address that ends that stream on the Plex
+ * server. `at` is when the page means to start showing it, up to a minute ahead (default now), as Plex
+ * takes a few seconds to start a stream: the page holds the first picture until `start + offset`, so
+ * it begins in step with everyone. Also tops up the schedule, as watching is what keeps it going.
  */
 export async function tuneIn(request, settings, log, deps = {}) {
   const { fetch = globalThis.fetch, random = Math.random, clock = Date.now, store = scheduleStore(settings) } = deps;
@@ -29,12 +33,14 @@ export async function tuneIn(request, settings, log, deps = {}) {
 
   try {
     const now = clock();
+    const asked = Number(request.query.get("at"));
+    const at = Number.isFinite(asked) && request.query.has("at") ? Math.min(now + FURTHEST, Math.max(now, asked)) : now;
     const pick = (count) => pickRandomItems(server, clientId, session.plexToken, count, fetch, random);
     await topUp(store, pick, now, random);
-    const on = await onAt(store, now + LEAD);
+    const on = await onAt(store, at + LEAD);
     if (!on) return { status: 404, jsonBody: { error: "empty" } };
 
-    const offset = Math.max(0, Math.floor((now - on.start) / 1000));
+    const offset = Math.max(0, Math.floor((at - on.start) / 1000));
     const stream = { item: on.item, offset, session: randomUUID() };
     const { url, stop } = await startStream(server, clientId, session.plexToken, stream, fetch);
     const { title, subtitle, start, end } = on;

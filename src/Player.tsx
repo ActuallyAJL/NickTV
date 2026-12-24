@@ -1,39 +1,35 @@
-import Hls from "hls.js/light"; // Plain HLS only: no DRM, subtitles tracks or ads.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { User } from "./auth";
 import Chat, { useChat } from "./Chat";
+import { measureClock } from "./clock";
 import Guide from "./Guide";
+import Screen, { type Meter, type Program } from "./Screen";
+import SyncReadout from "./SyncReadout";
 
-/** What's on: times in ms by the server's clock (`now` was its time when it answered), and a
- * stream that starts `offset` seconds into the program, and the address that ends it on the server. */
-type Program = {
-  title: string;
-  subtitle: string;
-  start: number;
-  end: number;
-  offset: number;
-  now: number;
-  url: string;
-  stop: string;
-};
-
-// Tells Plex to stop converting a stream nobody is watching any more, or each tune-in would leave
-// one running on the server. Plex doesn't let this page read the answer, and it needn't.
-const stopStream = (p: Program) => fetch(p.stop, { mode: "no-cors", keepalive: true }).catch(() => {});
+type Tuned = Program & { key: number };
 
 const VOLUME_KEY = "nicktv-volume";
+const STARTUP_KEY = "nicktv-startup"; // How long a stream usually takes to start here (s).
 const RETRY_MS = 5000;
 const IDLE_MS = 3000;
-const CHECK_MS = 5000; // How often to compare the picture with the schedule.
-const BEHIND_S = 10; // Falling this much further behind (buffering, a sleeping laptop) tunes in again...
-const RETUNE_MS = 60_000; // ...but not more often than this.
-const LATE_MS = 30_000; // Moves on this long after the scheduled end if the stream hasn't ended.
+const RETUNE_MS = 60_000; // Tune in again for falling far behind no more often than this.
+const CLOCK_MS = 10 * 60_000; // How often to set the clock by the server's again.
+const REPORT_MS = 20_000; // How often to report how far from the schedule the picture is.
+const MARGIN_S = 2; // Ask for a stream to show this much later than one usually takes to start...
+const SOONEST_S = 4; // ...but at least this far ahead...
+const LATEST_S = 30; // ...and at most this.
+const PREPARE_S = 10; // Get the next program ready this much earlier still.
+const SHOW_SYNC = new URLSearchParams(location.search).has("sync");
 
-async function tuneIn(): Promise<Program> {
-  const res = await fetch("/api/channel/tune-in", { cache: "no-store" });
+let keys = 0;
+
+/** What's on at `at` (by the server's clock), as a stream that starts showing then. */
+async function tuneIn(at: number): Promise<Tuned> {
+  const asked = Date.now();
+  const res = await fetch(`/api/channel/tune-in?at=${Math.round(at)}`, { cache: "no-store" });
   if (res.status === 401) location.reload(); // The session ended: back to the sign-in page.
   if (!res.ok) throw new Error(`/api/channel/tune-in: ${res.status}`);
-  return res.json();
+  return { ...(await res.json()), asked, key: ++keys };
 }
 
 function savedVolume(): number {
@@ -41,40 +37,61 @@ function savedVolume(): number {
   return Number.isFinite(saved) ? Math.min(1, Math.max(0, saved)) : 1;
 }
 
+function savedStartup(): number {
+  const saved = Number(localStorage.getItem(STARTUP_KEY));
+  return Number.isFinite(saved) && saved > 0 ? saved : 10;
+}
+
 /**
  * The channel, like a TV: it plays whatever is on, and the only control is the volume. No pause,
  * no seeking, no skipping. The static shows through whenever there is no picture.
+ *
+ * Everyone sees the same moment: the clock is set by the server's; each stream is asked for a few
+ * seconds ahead (as long as one usually takes to start, here) and held until its moment; the next
+ * program gets ready behind the current one; and each Screen keeps its picture to the schedule.
  */
 export default function Player({ user, onSignOut }: { user: User; onSignOut: () => void }) {
-  const video = useRef<HTMLVideoElement>(null);
-  const [program, setProgram] = useState<Program | null>(null);
+  const [program, setProgram] = useState<Tuned | null>(null); // On screen.
+  const [upcoming, setUpcoming] = useState<Tuned | null>(null); // Getting ready behind it.
+  const [playingKey, setPlayingKey] = useState<number | null>(null); // The one showing a picture.
   const [trouble, setTrouble] = useState(false);
   const [volume, setVolume] = useState(savedVolume);
   const [muted, setMuted] = useState(false);
   const [needsTap, setNeedsTap] = useState(false); // The browser blocked sound until a click.
   const [showBar, setShowBar] = useState(true);
   const [panel, setPanel] = useState<"schedule" | "chat" | null>(null); // One at a time.
+  const [rtt, setRtt] = useState<number | null>(null);
   const chat = useChat(panel === "chat");
 
   // Each mount gets its own run number, so a retry left over from an earlier mount (React mounts
   // twice in development) stops instead of tuning in alongside the new one.
   const run = useRef(0);
-  // One tune-in at a time per mount (a program's end and "ended" can coincide): the run asking.
+  // One tune-in at a time per mount (a failure and falling behind can coincide): the run asking.
   const asking = useRef<number | null>(null);
   const skew = useRef(0); // The server's clock minus this one's.
+  const clockSet = useRef(false);
+  const startup = useRef(savedStartup());
   const retuned = useRef(0); // When it last tuned in again for falling behind.
-  const first = useRef<number | null>(null); // The picture's time when this program started showing.
-  const next = useCallback(() => {
+  const meter = useRef<Meter>({ position: null, drift: null, rate: 1 });
+  const upcomingNow = useRef<Tuned | null>(null);
+  upcomingNow.current = upcoming;
+
+  const serverNow = useCallback(() => Date.now() + skew.current, []);
+  const lead = () => Math.min(LATEST_S, Math.max(SOONEST_S, startup.current + MARGIN_S));
+
+  // Tune in to what's on a few seconds from now, so the stream is ready by then.
+  const tuneNow = useCallback(() => {
     const mine = run.current;
     if (asking.current === mine) return;
     asking.current = mine;
     const done = () => asking.current === mine && (asking.current = null);
-    tuneIn().then(
+    tuneIn(serverNow() + lead() * 1000).then(
       (p) => {
         done();
         if (run.current !== mine) return;
-        skew.current = p.now - Date.now();
+        if (!clockSet.current) skew.current = p.now - p.asked; // Until the clock is set properly.
         setTrouble(false);
+        setUpcoming(null);
         setProgram(p);
       },
       (err) => {
@@ -82,116 +99,96 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
         console.error(err);
         if (run.current !== mine) return;
         setTrouble(true);
-        setTimeout(() => run.current === mine && next(), RETRY_MS);
+        setTimeout(() => run.current === mine && tuneNow(), RETRY_MS);
       },
     );
-  }, []);
+  }, [serverNow]);
 
+  // Set the clock by the server's, then tune in; set it again now and then.
   useEffect(() => {
     run.current += 1;
-    next();
+    const mine = run.current;
+    const setClock = () =>
+      measureClock().then((c) => {
+        if (!c || run.current !== mine) return;
+        skew.current = c.skew;
+        clockSet.current = true;
+        setRtt(c.rtt);
+      });
+    setClock().finally(() => run.current === mine && tuneNow());
+    const timer = setInterval(setClock, CLOCK_MS);
     return () => {
       run.current += 1;
+      clearInterval(timer);
     };
-  }, [next]);
+  }, [tuneNow]);
 
-  // Load each program into the video element and start it.
+  // Get the next program ready before this one ends, and change over on the dot.
   useEffect(() => {
-    const el = video.current;
-    if (!el || !program) return;
-    const start = () =>
-      el.play().catch((err) => {
-        if (err.name !== "NotAllowedError") return; // A stream problem, which "error" handles.
-        // Autoplay with sound was refused: play muted, and offer to turn it on.
-        el.muted = true;
-        setNeedsTap(true);
-        el.play().catch(console.error);
-      });
-
-    const mine = run.current;
-    const leave = () => stopStream(program); // Also when the tab closes.
-    window.addEventListener("pagehide", leave);
-    const failed = (why: unknown) => {
-      console.error("Stream failed", why);
-      setTrouble(true);
-      setTimeout(() => run.current === mine && next(), RETRY_MS);
-    };
-
-    // The browser's own HLS comes first (Safari, Chrome and Edge): Plex only lets its own pages
-    // and localhost read its streams, and a video element needs no such permission. hls.js does,
-    // so it only works here on this machine, and is left for browsers without HLS (Firefox).
-    if (el.canPlayType("application/vnd.apple.mpegurl") || !Hls.isSupported()) {
-      const onError = () => failed(el.error);
-      el.addEventListener("error", onError);
-      el.src = program.url;
-      start();
-      return () => {
-        el.removeEventListener("error", onError);
-        el.removeAttribute("src");
-        el.load();
-        window.removeEventListener("pagehide", leave);
-        leave();
-      };
-    }
-    const hls = new Hls();
-    hls.on(Hls.Events.ERROR, (_, data) => {
-      if (!data.fatal) return;
-      hls.destroy();
-      failed(data);
-    });
-    hls.loadSource(program.url);
-    hls.attachMedia(el);
-    hls.on(Hls.Events.MANIFEST_PARSED, start);
-    return () => {
-      hls.destroy();
-      window.removeEventListener("pagehide", leave);
-      leave();
-    };
-  }, [program, next]);
-
-  // Keep to the schedule. A stream starts a few seconds behind everyone (Plex has to start
-  // converting it), so it moves on when its stream ends, which keeps the end of every program, or
-  // soon after the scheduled end if it doesn't. If the picture then falls well behind where it
-  // started, it has stalled: tune in again, back to where everyone is.
-  useEffect(() => {
-    const el = video.current;
-    if (!el || !program) return;
-    const serverNow = () => Date.now() + skew.current;
-    const ends = setTimeout(next, Math.max(0, program.end + LATE_MS - serverNow()));
-
-    first.current = null; // Counts from where the picture starts, as the stream may not begin at 0.
-    let late = 0; // How far behind the schedule it was when it started, in seconds.
-    const behind = () => (serverNow() - program.start) / 1000 - (program.offset + (el.currentTime - (first.current ?? 0)));
-    const started = () => {
-      if (first.current !== null) return;
-      first.current = el.currentTime;
-      late = behind();
-    };
-    el.addEventListener("playing", started);
-    const check = setInterval(() => {
-      if (first.current === null) return;
-      if (behind() - late > BEHIND_S && Date.now() - retuned.current > RETUNE_MS) {
-        retuned.current = Date.now();
-        next();
+    if (!program) return;
+    let current = true;
+    const until = (at: number) => Math.max(0, at - serverNow());
+    const prepare = setTimeout(() => {
+      tuneIn(program.end).then(
+        (p) => current && setUpcoming(p),
+        (err) => console.error("Couldn't get the next program ready", err),
+      );
+    }, until(program.end - (lead() + PREPARE_S) * 1000));
+    const change = setTimeout(() => {
+      const next = upcomingNow.current;
+      if (next && next.end > serverNow()) {
+        setUpcoming(null);
+        setProgram(next);
+      } else {
+        tuneNow();
       }
-    }, CHECK_MS);
+    }, until(program.end));
     return () => {
-      clearTimeout(ends);
-      clearInterval(check);
-      el.removeEventListener("playing", started);
+      current = false;
+      clearTimeout(prepare);
+      clearTimeout(change);
     };
-  }, [program, next]);
+  }, [program, serverNow, tuneNow]);
 
+  // How long streams take to start here, from asking to having enough to play: quick to grow, slow
+  // to shrink, so one slow start makes the next ask further ahead.
+  const noteStartup = useCallback((seconds: number) => {
+    if (!(seconds > 0 && seconds < 120)) return;
+    const was = startup.current;
+    startup.current = seconds > was ? (was + seconds) / 2 : was * 0.8 + seconds * 0.2;
+    localStorage.setItem(STARTUP_KEY, startup.current.toFixed(1));
+  }, []);
+
+  const failed = useCallback(() => {
+    const mine = run.current;
+    setTrouble(true);
+    setTimeout(() => run.current === mine && tuneNow(), RETRY_MS);
+  }, [tuneNow]);
+
+  // Stalled well behind (buffering, a sleeping laptop): tune in again, back to where everyone is.
+  const fellBehind = useCallback(() => {
+    if (Date.now() - retuned.current < RETUNE_MS) return;
+    retuned.current = Date.now();
+    tuneNow();
+  }, [tuneNow]);
+
+  // Tell the server how far off this picture is, so everyone's can be compared (?sync).
   useEffect(() => {
-    const el = video.current;
-    if (!el) return;
-    el.volume = volume;
-    el.muted = muted || needsTap;
-    localStorage.setItem(VOLUME_KEY, String(volume));
-  }, [volume, muted, needsTap]);
+    const timer = setInterval(() => {
+      const { drift } = meter.current;
+      if (drift === null) return;
+      fetch("/api/channel/sync", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ drift }),
+      }).catch(() => {});
+    }, REPORT_MS);
+    return () => clearInterval(timer);
+  }, []);
 
-  // It's TV: undo any pause (media keys, headphones, picture-in-picture), and give the system's
-  // media controls nothing to do.
+  useEffect(() => localStorage.setItem(VOLUME_KEY, String(volume)), [volume]);
+
+  // It's TV: give the system's media controls nothing to do.
   useEffect(() => {
     const session = navigator.mediaSession;
     if (!session) return;
@@ -232,30 +229,42 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
   // Where this viewer's picture is, which may lag the schedule: chat messages are stamped with it.
   const sendChat = useCallback(
     (text: string) => {
-      const el = video.current;
-      const showing = program && el && first.current !== null;
-      return chat.send(text, showing ? { program: program.start, position: program.offset + el.currentTime - first.current! } : {});
+      const { position } = meter.current;
+      return chat.send(text, program && position !== null ? { program: program.start, position } : {});
     },
     [program, chat.send],
   );
 
   return (
     <main className={`tv${showBar || panel ? "" : " tv-idle"}`}>
-      <video
-        ref={video}
-        className="tv-picture"
-        playsInline
-        disablePictureInPicture
-        onPause={(e) => !e.currentTarget.ended && e.currentTarget.play().catch(() => {})}
-        onEnded={next}
-        onContextMenu={(e) => e.preventDefault()}
-      />
+      {/* The upcoming one is always the newer, so it comes second and nothing moves at a change. */}
+      {[program, upcoming].map(
+        (p) =>
+          p && (
+            <Screen
+              key={p.key}
+              program={p}
+              showing={p === program}
+              serverNow={serverNow}
+              volume={volume}
+              muted={muted || needsTap}
+              meter={meter}
+              onReady={noteStartup}
+              onPlaying={() => setPlayingKey(p.key)}
+              onBlocked={() => setNeedsTap(true)}
+              onFailed={() => (p === program ? failed() : setUpcoming(null))}
+              onFarBehind={fellBehind}
+            />
+          ),
+      )}
 
-      {(trouble || !program) && (
+      {(trouble || !program || playingKey !== program.key) && (
         <p className="tv-status" role="status">
           {trouble ? "Trouble tuning in. Trying again…" : "Tuning in…"}
         </p>
       )}
+
+      {SHOW_SYNC && <SyncReadout meter={meter} rtt={rtt} />}
 
       {needsTap && (
         <button className="tv-sound" onClick={() => setNeedsTap(false)}>

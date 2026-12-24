@@ -2,6 +2,7 @@ import { app } from "@azure/functions";
 import { complete, login, logout, me, readSettings } from "../auth.js";
 import { guide, tuneIn } from "../channel.js";
 import { postChat, readChat } from "../chat.js";
+import { readClock, readSync, reportSync } from "../sync.js";
 
 // "anonymous" only means no Functions key is needed; the handlers do the real checks.
 function route(name, method, path, handler) {
@@ -29,3 +30,6 @@ route("tune-in", "GET", "channel/tune-in", tuneIn);
 route("guide", "GET", "channel/guide", guide);
 route("chat-read", "GET", "chat", readChat);
 route("chat-post", "POST", "chat", postChat);
+route("clock", "GET", "clock", readClock);
+route("sync-read", "GET", "channel/sync", readSync);
+route("sync-report", "POST", "channel/sync", reportSync);
