@@ -206,19 +206,37 @@ export default function Player({ user, onSignOut }: { user: User; onSignOut: () 
     }
   }, [program]);
 
-  // Hide the bar and the cursor while nobody is moving the mouse.
+  // Hide the bar and the cursor while nobody is moving the mouse, tapping or typing. A tap on the
+  // picture itself (not the bar or a panel) with the bar up hides it again, as video players do.
+  const barShown = useRef(showBar);
+  barShown.current = showBar;
   useEffect(() => {
     let timer = setTimeout(() => setShowBar(false), IDLE_MS);
+    let hidAt = 0; // A finger moves a little during a tap: that mustn't bring the bar straight back.
     const wake = () => {
+      if (Date.now() - hidAt < 500) return;
       setShowBar(true);
       clearTimeout(timer);
       timer = setTimeout(() => setShowBar(false), IDLE_MS);
     };
+    const tap = (e: PointerEvent) => {
+      const onPicture = e.target instanceof Element && !e.target.closest(".tv-bar, .tv-panel, button, input");
+      if (onPicture && barShown.current && e.pointerType !== "mouse") {
+        clearTimeout(timer);
+        hidAt = Date.now();
+        setShowBar(false);
+      } else {
+        hidAt = 0;
+        wake();
+      }
+    };
     window.addEventListener("pointermove", wake);
+    window.addEventListener("pointerdown", tap);
     window.addEventListener("keydown", wake);
     return () => {
       clearTimeout(timer);
       window.removeEventListener("pointermove", wake);
+      window.removeEventListener("pointerdown", tap);
       window.removeEventListener("keydown", wake);
     };
   }, []);

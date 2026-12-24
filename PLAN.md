@@ -96,9 +96,8 @@ or may not come back as a second mode.
 - [ ] Check how far apart viewers really are, on different devices and networks (`?sync`)
 - [ ] A progress bar and timer for what's on (`12:05 / 22:30`), in the bar with the title, from
       where the viewer's own picture is
-- [ ] Tapping or clicking the picture shows the bar and buttons, like moving the mouse does (today
-      only a mouse move or a key does; a tap on a phone does nothing). Decide whether a second tap
-      hides them again
+- [x] Tapping or clicking the page shows the bar and buttons, like moving the mouse does; a second
+      tap on the picture (not the bar or a panel) hides them again, as video players do
 - [ ] A fullscreen button in the bar (the Fullscreen API on the whole page, so the bar and panels
       stay usable). It works inside the home page's frame, which allows it. iPhone Safari can only
       make a bare video fullscreen, with its own pause and seek controls, so leave the button out
