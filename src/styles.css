@@ -303,15 +303,52 @@ html, body, #root { height: 100%; margin: 0; }
   gap: 4px 12px;
   padding: 10px 20px;
 }
-.tv-guide h3 {
-  grid-column: 1 / -1;
-  margin: 8px 0 4px;
-  font-size: 13px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: rgb(255 255 255 / 0.6);
+/* The week scrolls as one list; each day is a heading that opens and closes, and stays in sight
+   at the top while its programs scroll under it. */
+.tv-guide-days {
+  flex: 1;
+  overflow-y: auto;
+  padding-bottom: 170px; /* Room to scroll the last programs up past the bar. */
 }
+.tv-guide ol { flex: none; overflow: visible; padding: 0 0 8px; }
+.tv-guide h3 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  background: rgb(20 20 20 / 0.92);
+  border-bottom: 1px solid rgb(255 255 255 / 0.1);
+}
+.tv-guide h3 button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 14px 20px;
+  border: 0;
+  background: none;
+  color: white;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.tv-guide h3 button:hover { background: rgb(255 255 255 / 0.08); }
+.tv-guide h3 small {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.6;
+}
+.tv-guide-chevron {
+  display: inline-block;
+  width: 12px;
+  font-size: 20px;
+  line-height: 1;
+  transition: transform 0.15s;
+}
+.tv-guide h3 button[aria-expanded="true"] .tv-guide-chevron { transform: rotate(90deg); }
 .tv-guide time { font-size: 14px; color: rgb(255 255 255 / 0.7); font-variant-numeric: tabular-nums; }
 .tv-guide li div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .tv-guide strong { font-size: 15px; }
@@ -390,6 +427,7 @@ html, body, #root { height: 100%; margin: 0; }
 
 .tv-sound:focus-visible,
 .tv-guide-button:focus-visible,
+.tv-guide h3 button:focus-visible,
 .tv-panel header button:focus-visible,
 .tv-chat input:focus-visible,
 .tv-chat form button:focus-visible,

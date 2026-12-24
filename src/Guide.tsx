@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from "react";
 
 type Listing = { title: string; subtitle: string; start: number; end: number };
 type GuideData = { now: number; programs: Listing[] };
+type Day = { key: string; label: string; programs: Listing[] };
 
 const REFRESH_MS = 60_000;
+const DAY_MS = 86_400_000;
 const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
-const day = new Intl.DateTimeFormat(undefined, { weekday: "long" });
+const date = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" });
+const dayKey = (ms: number) => new Date(ms).toDateString(); // This browser's own days.
 
 async function loadGuide(): Promise<GuideData> {
   const res = await fetch("/api/channel/guide", { cache: "no-store" });
@@ -13,17 +16,41 @@ async function loadGuide(): Promise<GuideData> {
   return res.json();
 }
 
-/** The next 24 hours of the channel (the API gives no more), with what's on now first. */
+/** The programs by day. What's on now counts as today's even if it began before midnight. */
+function byDay({ now, programs }: GuideData): Day[] {
+  const today = dayKey(now);
+  const tomorrow = dayKey(now + DAY_MS);
+  const days: Day[] = [];
+  for (const p of programs) {
+    const at = Math.max(p.start, now);
+    const key = dayKey(at);
+    if (days.at(-1)?.key !== key) {
+      const label = key === today ? "Today" : key === tomorrow ? "Tomorrow" : date.format(at);
+      days.push({ key, label, programs: [] });
+    }
+    days.at(-1)!.programs.push(p);
+  }
+  return days;
+}
+
+/** The whole schedule (a week), by day: today open, the other days closed until opened. */
 export default function Guide({ onClose }: { onClose: () => void }) {
   const [guide, setGuide] = useState<GuideData | null>(null);
   const [failed, setFailed] = useState(false);
+  const [open, setOpen] = useState<Set<string> | null>(null); // Days shown; today's at first.
   const panel = useRef<HTMLElement>(null);
+  const onNow = useRef<HTMLLIElement>(null);
 
   useEffect(() => {
     let live = true;
     const load = () =>
       loadGuide().then(
-        (g) => live && (setGuide(g), setFailed(false)),
+        (g) => {
+          if (!live) return;
+          setGuide(g);
+          setFailed(false);
+          setOpen((o) => o ?? new Set([dayKey(g.now)]));
+        },
         (err) => live && (console.error(err), setFailed(true)),
       );
     load();
@@ -41,9 +68,18 @@ export default function Guide({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener("keydown", close);
   }, [onClose]);
 
-  // A heading wherever the day changes, so "1:00 AM" isn't ambiguous.
-  const today = guide && day.format(guide.now);
-  let lastDay = today;
+  // Bring what's on now into view once, when the schedule first arrives.
+  const shown = Boolean(guide);
+  useEffect(() => {
+    if (shown) onNow.current?.scrollIntoView({ block: "nearest" });
+  }, [shown]);
+
+  const toggle = (key: string) =>
+    setOpen((o) => {
+      const next = new Set(o);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
 
   return (
     <aside className="tv-panel tv-guide" aria-label="Schedule" tabIndex={-1} ref={panel}>
@@ -55,26 +91,43 @@ export default function Guide({ onClose }: { onClose: () => void }) {
       </header>
       {!guide && <p className="tv-panel-note">{failed ? "Couldn't load the schedule." : "Loading…"}</p>}
       {guide && (
-        <ol>
-          {guide.programs.map((p) => {
-            const on = p.start <= guide.now && guide.now < p.end;
-            const thisDay = day.format(p.start);
-            const heading = thisDay !== lastDay && (lastDay = thisDay);
+        <div className="tv-guide-days">
+          {byDay(guide).map((d) => {
+            const expanded = open?.has(d.key) ?? false;
             return (
-              <li key={p.start} className={on ? "tv-guide-on" : undefined}>
-                {heading && <h3>{heading}</h3>}
-                <time dateTime={new Date(p.start).toISOString()}>{on ? "Now" : time.format(p.start)}</time>
-                <div>
-                  <strong>{p.title}</strong>
-                  {p.subtitle && <span>{p.subtitle}</span>}
-                  {on && (
-                    <progress max={p.end - p.start} value={guide.now - p.start} aria-label="How far in" />
-                  )}
-                </div>
-              </li>
+              <section key={d.key}>
+                <h3>
+                  <button aria-expanded={expanded} aria-controls={`day-${d.key}`} onClick={() => toggle(d.key)}>
+                    <span className="tv-guide-chevron" aria-hidden>
+                      ›
+                    </span>
+                    {d.label}
+                    <small>{d.programs.length}</small>
+                  </button>
+                </h3>
+                {expanded && (
+                  <ol id={`day-${d.key}`}>
+                    {d.programs.map((p) => {
+                      const on = p.start <= guide.now && guide.now < p.end;
+                      return (
+                        <li key={p.start} className={on ? "tv-guide-on" : undefined} ref={on ? onNow : undefined}>
+                          <time dateTime={new Date(p.start).toISOString()}>{on ? "Now" : time.format(p.start)}</time>
+                          <div>
+                            <strong>{p.title}</strong>
+                            {p.subtitle && <span>{p.subtitle}</span>}
+                            {on && (
+                              <progress max={p.end - p.start} value={guide.now - p.start} aria-label="How far in" />
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+              </section>
             );
           })}
-        </ol>
+        </div>
       )}
     </aside>
   );

@@ -4,7 +4,6 @@ import { TableClient, odata } from "@azure/data-tables";
 
 const HOUR = 60 * 60 * 1000;
 export const AHEAD = 168 * HOUR; // Always topped up this far ahead.
-export const GUIDE = 24 * HOUR; // How far ahead viewers may look.
 const LONGEST = 24 * HOUR; // No program runs longer, so this far back finds the one that's on.
 export const BATCH = 40; // Most programs added per top-up: one transaction, and quick enough to wait for.
 const SHORTEST = HOUR / 2; // For guessing how many programs fill a gap; extra picks go unused.

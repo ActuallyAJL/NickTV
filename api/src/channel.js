@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { getDeviceId, getSession } from "./auth.js";
 import { pickRandomItems, startStream } from "./plex.js";
-import { GUIDE, onAt, openStore, programsBetween, topUp } from "./schedule.js";
+import { AHEAD, onAt, openStore, programsBetween, topUp } from "./schedule.js";
 
 // Tuning in during a program's last moments gets the next one instead.
 const LEAD = 2000;
@@ -51,12 +51,12 @@ export async function tuneIn(request, settings, log, deps = {}) {
   }
 }
 
-/** GET /api/channel/guide → { now, programs: [{ title, subtitle, start, end }] } for the next 24 hours. */
+/** GET /api/channel/guide → { now, programs: [{ title, subtitle, start, end }] }: the whole schedule, from what's on now. */
 export async function guide(request, settings, log, deps = {}) {
   const { clock = Date.now, store = scheduleStore(settings) } = deps;
   if (!getSession(request, settings)) return { status: 401, jsonBody: { error: "signed-out" } };
   const now = clock();
-  const programs = (await programsBetween(store, now, now + GUIDE)).map(({ title, subtitle, start, end }) => ({
+  const programs = (await programsBetween(store, now, now + AHEAD)).map(({ title, subtitle, start, end }) => ({
     title,
     subtitle,
     start,

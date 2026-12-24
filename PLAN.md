@@ -65,14 +65,14 @@ or may not come back as a second mode.
 - [x] Generate and top up by the rules above. Several viewers can trigger it at the same moment, so
       only one may win (one transaction per top-up, guarded by the tail row's ETag; checked against
       Azurite with eight at once)
-- [x] "What's on now" (tune-in) and the next-24-hours guide (`/api/channel/guide`, API only)
+- [x] "What's on now" (tune-in) and the guide (`/api/channel/guide`)
 - [x] Deployed: storage account created, `TABLE_STORAGE` set
 - [x] The guide on the page: a Schedule panel over the picture
 - [x] Switch to the brother's server: his IDs in the vault, deployed with a new, empty `schedule`
       table; sessions name their server, so everyone signed in again
-- [ ] The whole schedule in the Schedule panel, not just the next 24 hours: the API sends all of it
-      (168 h, a few hundred rows). Days as prominent, collapsible headings; on opening, today is
-      expanded and every other day collapsed
+- [x] The whole schedule in the Schedule panel, not just the next 24 hours: the API sends all of it
+      (168 h, a few hundred rows). Days as prominent headings that open and close; on opening, today
+      is open and every other day closed
 - [ ] The same schedule here as in production: point this machine's `TABLE_STORAGE` at the Azure
       storage account (its connection string in `api/local.settings.json`, never in the repo) instead
       of `memory`. Decide first whether chat and drift reports should be shared too, or only the

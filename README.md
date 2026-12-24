@@ -4,7 +4,7 @@ A [Leisure Labs](https://leisurelabs.org) app: one TV channel, fed from a Plex s
 the same thing at the same moment for everyone watching. Members only.
 
 It plays a shared schedule of movies and episodes from the server, with only a volume control (no
-pause, seeking or skipping), a Schedule panel for the next 24 hours, and a chat (TypeScript, React,
+pause, seeking or skipping), a Schedule panel for the week ahead, and a chat (TypeScript, React,
 Vite, behind Plex sign-in).
 [PLAN.md](PLAN.md) has the roadmap. The earlier app, a Plex library browser called Remote-Watch, is
 in the git history.
@@ -53,7 +53,8 @@ What it can't see: Plex may start a stream at the nearest keyframe rather than t
 asked for (when it copies the video rather than converting it), which would put everyone on that
 stream a little off without the page knowing.
 
-The **Schedule** button shows the next 24 hours (`/api/channel/guide`), and no further. The server must be reachable from both the API and every viewer: turn on **Remote Access** in the
+The **Schedule** button shows the whole schedule, a week (`/api/channel/guide`), by day: today open,
+the other days closed until tapped. The server must be reachable from both the API and every viewer: turn on **Remote Access** in the
 server's settings. Each sign-in asks Plex for the server's current HTTPS address on the internet
 (a `*.plex.direct` name), so a changing home IP address is fine; someone signed in before a change
 has to sign in again. Plex's relay is never used: it is too slow for video. Firefox has no HLS of

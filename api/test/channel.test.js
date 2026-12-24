@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { guide, tuneIn } from "../src/channel.js";
 import { pickRandomItems } from "../src/plex.js";
-import { AHEAD, GUIDE, memoryStore, programsBetween } from "../src/schedule.js";
+import { AHEAD, memoryStore, programsBetween } from "../src/schedule.js";
 import { createToken } from "../src/tokens.js";
 
 const settings = { SESSION_SECRET: "test-secret", TABLE_STORAGE: "memory", PLEX_SERVER_ID: "our-server" };
@@ -183,7 +183,7 @@ test("in a program's last two seconds, tuning in gets the next one", async () =>
   assert.equal(offsetOf(next), 0);
 });
 
-test("the guide shows the next 24 hours and no further", async () => {
+test("the guide shows the whole schedule, from what's on now", async () => {
   const store = memoryStore();
   const deps = { fetch: fakeServer({ movies: 30, episodes: 30 }).fetch, store, clock: () => T0 };
   for (let i = 0; i < 10; i++) await tune(deps);
@@ -191,8 +191,9 @@ test("the guide shows the next 24 hours and no further", async () => {
   const { now, programs } = res.jsonBody;
   assert.equal(now, T0);
   assert.ok(programs[0].start <= T0 && programs[0].end > T0, "starts with what's on");
-  assert.ok(programs.every((p) => p.start < T0 + GUIDE));
-  assert.ok(programs.at(-1).end >= T0 + GUIDE - 2 * HOUR);
+  assert.ok(programs.every((p) => p.start < T0 + AHEAD));
+  assert.ok(programs.at(-1).end >= T0 + AHEAD, "to the end of the week");
+  assert.ok(programs.every((p, i) => i === 0 || p.start === programs[i - 1].end), "back to back");
   assert.deepEqual(Object.keys(programs[0]).sort(), ["end", "start", "subtitle", "title"], "no Plex details");
 });
 
