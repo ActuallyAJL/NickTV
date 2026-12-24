@@ -2,9 +2,9 @@
   "IsEncrypted": false,
   "Values": {
     "FUNCTIONS_WORKER_RUNTIME": "node",
-    "DISCORD_CLIENT_ID": "your-discord-application-client-id",
-    "DISCORD_CLIENT_SECRET": "your-discord-application-client-secret",
-    "DISCORD_GUILD_ID": "your-discord-server-id",
+    "PLEX_SERVER_ID": "from npm run plex-ids",
+    "PLEX_OWNER_ID": "from npm run plex-ids",
+    "PLEX_URL": "http://127.0.0.1:32400",
     "SESSION_SECRET": "any-long-random-text",
     "SITE_URL": "http://localhost:4280"
   }

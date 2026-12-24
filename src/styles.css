@@ -69,25 +69,141 @@ html, body, #root { height: 100%; margin: 0; }
   cursor: pointer;
 }
 
-.discord {
+.plex {
   display: inline-flex;
   align-items: center;
   gap: 10px;
   margin-top: 16px;
   padding: 12px 22px;
   border-radius: 999px;
-  background: #5865f2; /* Discord's brand color. */
-  color: white;
+  background: #e5a00d; /* Plex's brand color. */
+  color: black;
   font-size: 16px;
   font-weight: 600;
   text-decoration: none;
 }
-.discord:hover { background: #4752c4; }
-.discord svg { width: 24px; height: 24px; }
+.plex:hover { background: #f5b52a; }
+.plex svg { width: 20px; height: 20px; }
 
 .soon-home:focus-visible,
 .soon-user button:focus-visible,
-.discord:focus-visible {
+.plex:focus-visible {
   outline: 2px solid #c4b5fd;
   outline-offset: 3px;
+}
+
+/* The channel: the picture fills the screen over static, with one bar for volume. */
+.tv {
+  position: fixed;
+  inset: 0;
+  background: #000 url("/static.webp") center / cover;
+  color: white;
+}
+.tv-idle { cursor: none; }
+
+.tv-picture {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: transparent;
+}
+
+.tv-status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-size: clamp(16px, 3vw, 24px);
+  text-shadow: 0 2px 12px rgb(0 0 0 / 0.8);
+  pointer-events: none;
+}
+
+.tv-sound {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  padding: 12px 22px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.6);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  color: white;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tv-bar {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 48px 24px max(20px, env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.75));
+  transition: opacity 0.3s;
+}
+.tv-idle .tv-bar { opacity: 0; }
+
+.tv-now {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tv-now strong { font-size: 18px; }
+.tv-now span { font-size: 14px; opacity: 0.8; }
+.tv-now > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.tv-volume {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tv-volume button {
+  display: grid;
+  padding: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: white;
+  cursor: pointer;
+}
+.tv-volume button:hover { background: rgb(255 255 255 / 0.15); }
+.tv-volume svg { width: 24px; height: 24px; }
+.tv-volume input { width: 120px; accent-color: #e5a00d; }
+
+.tv-user {
+  margin: 0;
+  font-size: 13px;
+  color: rgb(255 255 255 / 0.7);
+  white-space: nowrap;
+}
+.tv-user button {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: white;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.tv-sound:focus-visible,
+.tv-volume button:focus-visible,
+.tv-volume input:focus-visible,
+.tv-user button:focus-visible {
+  outline: 2px solid #c4b5fd;
+  outline-offset: 3px;
+}
+
+@media (max-width: 600px) {
+  .tv-bar { flex-wrap: wrap; gap: 12px; }
+  .tv-now { flex-basis: 100%; }
+  .tv-volume input { width: 100px; }
 }

@@ -163,7 +163,7 @@ dist/
 dev-dist/
 *.local
 
-# Local settings hold secrets, such as the Discord one
+# Local settings hold secrets, such as the one that signs sessions
 local.settings.json
 *.local.json
 

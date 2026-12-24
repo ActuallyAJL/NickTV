@@ -1,20 +1,24 @@
-// Sign in with Discord, for members of one Discord server only. Kept free of the Functions
+// Sign in with Plex, for people who can use one Plex server only. Kept free of the Functions
 // runtime so it can be unit-tested.
 //
-//   /api/auth/login → Discord → /auth/callback (the page) → /api/auth/complete → session cookie
+//   /api/auth/login → Plex → /auth/callback (the page) → /api/auth/complete → session cookie
 import { randomUUID } from "node:crypto";
+import { claimToken, createPin, getAccount, getServers } from "./plex.js";
 import { cookie, createToken, readCookie, readToken } from "./tokens.js";
 
-const DISCORD = "https://discord.com";
 const SESSION = "nicktv_session";
 const STATE = "nicktv_signin";
-// Server membership is only checked at sign-in, so this is how long someone who left can stay.
+const DEVICE = "nicktv_device";
+// Server access is only checked at sign-in, so this is how long someone who lost it can stay.
 const SESSION_SECONDS = 24 * 60 * 60;
-const STATE_SECONDS = 10 * 60;
+const STATE_SECONDS = 30 * 60; // As long as Plex's own.
+const DEVICE_SECONDS = 365 * 24 * 60 * 60;
 const LAUNCHER_URL = "https://leisurelabs.org/?app=nicktv";
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 // App settings: scripts/deployAzure.ps1 in Azure, api/local.settings.json on this machine.
-const SETTINGS = ["DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET", "DISCORD_GUILD_ID", "SESSION_SECRET", "SITE_URL"];
+// PLEX_URL is optional: it overrides the server's address, for working on the server's own machine.
+const SETTINGS = ["PLEX_SERVER_ID", "PLEX_OWNER_ID", "SESSION_SECRET", "SITE_URL"];
 
 export function readSettings(env) {
   const missing = SETTINGS.filter((name) => !env[name]);
@@ -22,78 +26,80 @@ export function readSettings(env) {
   return env;
 }
 
-const redirectUri = (settings) => `${settings.SITE_URL}/auth/callback`;
-
-/** The signed-in user ({ id, name }) or null. Every API that isn't public must check this. */
-export function getUser(request, settings) {
+/**
+ * The signed-in user ({ id, name, plexToken, plexUrl }) or null. Every API that isn't public must
+ * check this. `plexToken` lets them use our Plex server, and nothing else unless they own it;
+ * `plexUrl` is where that server was when they signed in.
+ */
+export function getSession(request, settings) {
   const session = readToken("session", readCookie(request, SESSION), settings.SESSION_SECRET);
+  return session?.plexUrl ? session : null; // Sessions from before it was kept have to sign in again.
+}
+
+/** The signed-in user ({ id, name }) or null, safe to send to the page. */
+export function getUser(request, settings) {
+  const session = getSession(request, settings);
   return session && { id: session.id, name: session.name };
 }
 
-/** GET /api/auth/login: off to Discord, with a state only this browser knows. */
-export function login(request, settings) {
-  const state = randomUUID();
-  const launcher = request.query.has("launcher");
-  const token = createToken("state", { state, launcher }, STATE_SECONDS, settings.SESSION_SECRET);
-  const params = new URLSearchParams({
-    client_id: settings.DISCORD_CLIENT_ID,
-    redirect_uri: redirectUri(settings),
-    response_type: "code",
-    scope: "identify guilds.members.read",
-    state,
-    prompt: request.query.has("switch") ? "consent" : "none", // "none" doesn't ask returning users again.
-  });
-  return {
-    status: 302,
-    headers: { location: `${DISCORD}/oauth2/authorize?${params}` },
-    cookies: [cookie(STATE, token, STATE_SECONDS)],
-  };
+/** This browser's Plex client ID, set at sign-in. */
+export function getDeviceId(request) {
+  const id = readCookie(request, DEVICE);
+  return UUID.test(id) ? id : null;
 }
 
-/** POST /api/auth/complete { code, state }: checks the person with Discord and starts a session. */
+/** GET /api/auth/login: off to Plex, remembering in this browser which sign-in is its own. */
+export async function login(request, settings, log, fetch = globalThis.fetch) {
+  // Random per browser (see createPin), and kept, so Plex lists each browser as one device.
+  const clientId = getDeviceId(request) ?? randomUUID();
+  const device = cookie(DEVICE, clientId, DEVICE_SECONDS);
+  const launcher = request.query.has("launcher");
+
+  let pin;
+  try {
+    pin = await createPin(clientId, `${settings.SITE_URL}/auth/callback`, fetch);
+  } catch (err) {
+    log(err.message);
+    return { status: 302, headers: { location: "/?error=failed" }, cookies: [device] };
+  }
+  const state = createToken("state", { clientId, pinId: pin.id, launcher }, STATE_SECONDS, settings.SESSION_SECRET);
+  return { status: 302, headers: { location: pin.url }, cookies: [device, cookie(STATE, state, STATE_SECONDS)] };
+}
+
+/** POST /api/auth/complete: checks the person with Plex and starts a session. */
 export async function complete(request, settings, log, fetch = globalThis.fetch) {
   const refuse = (status, error) => ({ status, jsonBody: { error }, cookies: [cookie(STATE, "", 0)] });
 
-  const body = await request.json().catch(() => null);
-  const expected = readToken("state", readCookie(request, STATE), settings.SESSION_SECRET);
-  if (!expected || body?.state !== expected.state) return refuse(400, "expired");
-  if (typeof body.code !== "string") return refuse(400, "failed");
+  const state = readToken("state", readCookie(request, STATE), settings.SESSION_SECRET);
+  if (!state) return refuse(400, "expired");
 
-  const tokenRes = await fetch(`${DISCORD}/api/v10/oauth2/token`, {
-    method: "POST",
-    body: new URLSearchParams({
-      client_id: settings.DISCORD_CLIENT_ID,
-      client_secret: settings.DISCORD_CLIENT_SECRET,
-      grant_type: "authorization_code",
-      code: body.code,
-      redirect_uri: redirectUri(settings),
-    }),
-  });
-  if (!tokenRes.ok) {
-    log(`Discord token exchange: ${tokenRes.status} ${await tokenRes.text()}`);
+  let account, servers;
+  try {
+    // This token opens the person's whole Plex account: it stays in here and is never kept.
+    const token = await claimToken(state.clientId, state.pinId, fetch);
+    if (!token) return refuse(400, "cancelled");
+    account = await getAccount(state.clientId, token, fetch);
+    servers = await getServers(state.clientId, token, account, fetch);
+  } catch (err) {
+    log(err.message);
     return refuse(502, "failed");
   }
-  const { access_token } = await tokenRes.json();
 
-  const get = (path) =>
-    fetch(`${DISCORD}/api/v10/users/@me${path}`, { headers: { authorization: `Bearer ${access_token}` } });
-  const [userRes, memberRes] = await Promise.all([get(""), get(`/guilds/${settings.DISCORD_GUILD_ID}/member`)]);
-  if (memberRes.status === 404) return refuse(403, "not-member");
-  if (!userRes.ok || !memberRes.ok) {
-    log(`Discord user: ${userRes.status}, member: ${memberRes.status}`);
-    return refuse(502, "failed");
-  }
-  const user = await userRes.json();
-  const member = await memberRes.json();
+  // The owner is checked too, in case someone registers a device of their own under our server's ID.
+  const server = servers.find((s) => s.id === settings.PLEX_SERVER_ID && s.ownerId === settings.PLEX_OWNER_ID);
+  if (!server) return refuse(403, "no-access");
 
-  const session = { id: user.id, name: member.nick ?? user.global_name ?? user.username };
+  // The address is looked up at each sign-in, as it changes when the home connection's does.
+  const plexUrl = settings.PLEX_URL || server.url;
+  if (!plexUrl) return refuse(503, "unreachable");
+
+  // Kept instead: their token for our server only, which the player needs.
+  const data = { ...account, plexToken: server.token, plexUrl };
+  const session = createToken("session", data, SESSION_SECONDS, settings.SESSION_SECRET);
   return {
     status: 200,
-    jsonBody: { returnTo: expected.launcher ? LAUNCHER_URL : "/" },
-    cookies: [
-      cookie(SESSION, createToken("session", session, SESSION_SECONDS, settings.SESSION_SECRET), SESSION_SECONDS),
-      cookie(STATE, "", 0),
-    ],
+    jsonBody: { returnTo: state.launcher ? LAUNCHER_URL : "/" },
+    cookies: [cookie(SESSION, session, SESSION_SECONDS), cookie(STATE, "", 0)],
   };
 }
 

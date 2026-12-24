@@ -14,8 +14,8 @@ or may not come back as a second mode.
 |---|---|---|
 | Language / framework | **TypeScript + React 19 + Vite**; API in plain JavaScript | Same as the home page. |
 | Hosting | **One Azure Static Web App, Free plan**, API as its managed functions | $0, same origin (no CORS), one deploy. Replaced a separate Function App, plan and storage account. |
-| Who gets in | **Both** the home page's Microsoft login (Leisure Labs tenant) **and** Discord, with membership of one Discord server | Every viewer needs a tenant account or guest invite as well as being in the server. |
-| Session | Signed HttpOnly cookie, 24 hours | No database. Someone removed from the server loses access within a day. |
+| Who gets in | Anyone who can use **the Plex server** (its owner, or shared with them), by signing in with Plex. No Microsoft or Discord login | Viewers need that access to watch anyway, so there is one list of people. NickTV stands on its own, apart from the Leisure Labs login. |
+| Session | Signed HttpOnly cookie, 24 hours | No database. Someone the server is no longer shared with loses access within a day. |
 | Programming | Movies and TV shows, mixed | |
 | Plex server | A test server first, the owner's brother's in the end | |
 
@@ -33,20 +33,19 @@ or may not come back as a second mode.
 
 ---
 
-## Phase 1 — Discord sign-in  ← *current*
+## Phase 1 — Plex sign-in  ← *current*
 
 - [x] New Vite + React + TypeScript project with the shared "Coming soon" page over TV static
-- [x] Discord sign-in, limited to members of one server; unit-tested, and run locally with Discord's
-      replies faked
 - [x] Bicep, script and workflow for a single Static Web App
-- [ ] Old Function App, plan and storage account deleted
-- [ ] Deployed, and a real Discord sign-in works (also confirms cookies pass through the Static Web App)
-- [ ] An account outside the server is refused
+- [x] Old Function App, plan and storage account deleted
+- [x] Plex sign-in, limited to people who can use one server (replaced Discord sign-in); unit-tested
+- [x] A real Plex sign-in works on this machine
+- [ ] Deployed, with the server's address taken from Plex at each sign-in
+- [ ] An account without access to the server is refused
+- [ ] Discord application, vault entries and Azure app settings deleted
 
-## Phase 2 — Microsoft login and the home screen
+## Phase 2 — The home screen
 
-- [ ] Require the Leisure Labs Microsoft login too. Built-in tenant-only sign-in needs the Standard
-      plan (~$9/month), so do it in our own API, the same way as Discord, with its own app registration
 - [ ] NickTV in the home page's app view: sign-in already opens in the top window and returns to
       `https://leisurelabs.org/?app=nicktv`. Once live, remove `"framed": false` in the home page's
       `apps.json` and test on a phone
@@ -62,8 +61,11 @@ or may not come back as a second mode.
 
 ## Phase 4 — The synced player
 
+- [x] A simple player first: a random movie or episode, then another when it ends; volume is the
+      only control. Arriving starts partway through. Each viewer gets their own random pick
+- [x] Formats browsers can't play: Plex converts everything to HLS while streaming
+- [ ] Play from the schedule instead, so everyone sees the same thing
 - [ ] Join at the live position; correct drift against the server's clock
-- [ ] Formats browsers can't play need Plex to convert them while streaming
 
 ## Phase 5 — Live chat
 
@@ -74,9 +76,11 @@ or may not come back as a second mode.
 
 ## Open questions (decide when we get there)
 
-- **Who is an admin:** a role in the Discord server?
+- **Who is an admin:** the Plex server's owner, plus a list of Plex accounts?
 - **Plex reach:** viewers' browsers stream from Plex itself, so the server needs an HTTPS
-  `plex.direct` address, Remote Access, and enough upload speed for everyone at once. Its token would
-  be visible to signed-in viewers unless the video is relayed.
+  `plex.direct` address, Remote Access, and enough upload speed for everyone at once. Plex
+  gives each person their own token for the server, so the owner's isn't exposed: the session keeps
+  it and the player streams with it. Viewers may also need a Plex Pass or Remote
+  Watch Pass to stream away from the server's network, unless its owner has Plex Pass.
 - **Between programs:** straight to the next one, or a short filler to land on round times?
 - **Chat history:** keep it forever, and can admins delete messages?

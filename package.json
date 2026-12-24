@@ -9,9 +9,11 @@
     "api": "cd api && func start",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "npm test --prefix api"
+    "test": "npm test --prefix api",
+    "plex-ids": "node scripts/findPlexServer.js"
   },
   "dependencies": {
+    "hls.js": "^1.7.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

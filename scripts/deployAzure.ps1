@@ -7,8 +7,9 @@
   Runs on its own, or from the root deployment (../deployment/deployAzure.ps1). On its own it
   creates the resource group if needed, but the shared DNS zone (rg-shared-prod) must exist.
 
-  Discord values come from the local SecretStore vault 'LeisureLabs':
-    NickTvDiscordClientId, NickTvDiscordClientSecret, NickTvDiscordGuildId
+  The Plex server comes from the local SecretStore vault 'LeisureLabs':
+    NickTvPlexServerId, NickTvPlexOwnerId   who gets in (npm run plex-ids prints both)
+  Its address isn't a setting: each sign-in asks Plex for it, so it needs Remote Access on.
 
 .EXAMPLE
   ./scripts/deployAzure.ps1             # everything
@@ -32,10 +33,9 @@ $deployment = 'nicktv-infra-prod'   # Same name the root deployment uses for thi
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
   # Read first, so a missing value stops the script before it changes anything.
-  $discord = @{
-    DISCORD_CLIENT_ID     = Get-Secret -Vault $Vault -Name NickTvDiscordClientId -AsPlainText
-    DISCORD_CLIENT_SECRET = Get-Secret -Vault $Vault -Name NickTvDiscordClientSecret -AsPlainText
-    DISCORD_GUILD_ID      = Get-Secret -Vault $Vault -Name NickTvDiscordGuildId -AsPlainText
+  $plex = @{
+    PLEX_SERVER_ID = Get-Secret -Vault $Vault -Name NickTvPlexServerId -AsPlainText
+    PLEX_OWNER_ID  = Get-Secret -Vault $Vault -Name NickTvPlexOwnerId -AsPlainText
   }
 
   az account set --subscription $Subscription
@@ -61,12 +61,19 @@ try {
   # is created once, because replacing it signs everyone out.
   Write-Host '==> Applying app settings' -ForegroundColor Cyan
   $current = (az staticwebapp appsettings list --name $site --resource-group $rg -o json | ConvertFrom-Json).properties
-  $settings = @($discord.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" })
+  $settings = @($plex.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" })
   $settings += "SITE_URL=$($out.url.value)"
   if (-not $current.SESSION_SECRET) {
     $settings += "SESSION_SECRET=$([Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)))"
   }
   az staticwebapp appsettings set --name $site --resource-group $rg --setting-names @settings -o none
+
+  # Left from Discord sign-in, and from when the Plex address was a setting.
+  $stale = @($current.PSObject.Properties.Name | Where-Object { $_ -like 'DISCORD_*' -or $_ -eq 'PLEX_URL' })
+  if ($stale) {
+    Write-Host "==> Removing old app settings: $($stale -join ', ')" -ForegroundColor Cyan
+    az staticwebapp appsettings delete --name $site --resource-group $rg --setting-names @stale -o none
+  }
 
   # CI signs in with OIDC as id-nicktv-github-prod, so GitHub holds only IDs (as secrets,
   # purely to mask them in public logs). Values are piped to gh so they never hit a command line.

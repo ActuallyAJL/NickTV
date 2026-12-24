@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { completeSignIn, getUser, signOut, type SignInError, type User } from "./auth";
-import ComingSoon from "./ComingSoon";
+// Loaded after sign-in, so the sign-in page stays small.
+const Player = lazy(() => import("./Player"));
 import SignIn from "./SignIn";
 
 type State =
@@ -10,13 +11,17 @@ type State =
 
 async function start(): Promise<State> {
   if (window.location.pathname === "/auth/callback") {
-    const result = await completeSignIn(new URLSearchParams(window.location.search));
+    const result = await completeSignIn();
     if ("returnTo" in result) {
       window.location.replace(result.returnTo);
       return { kind: "loading" };
     }
-    window.history.replaceState(null, "", "/"); // Drop the used code from the address bar.
+    window.history.replaceState(null, "", "/");
     return { kind: "locked", error: result.error };
+  }
+  if (window.location.search === "?error=failed") {
+    window.history.replaceState(null, "", "/"); // The API couldn't reach Plex to start a sign-in.
+    return { kind: "locked", error: "failed" };
   }
   try {
     const user = await getUser();
@@ -26,7 +31,7 @@ async function start(): Promise<State> {
   }
 }
 
-// Once per page load, not per mount: Discord's code only works once, and StrictMode mounts twice.
+// Once per page load, not per mount: a sign-in can only be finished once, and StrictMode mounts twice.
 const started = start();
 
 export default function App() {
@@ -39,7 +44,12 @@ export default function App() {
   // If it fails the cookie is still there, so stay signed in rather than pretend otherwise.
   const onSignOut = () => signOut().then(() => setState({ kind: "locked" }), console.error);
 
-  if (state.kind === "loading") return <main className="soon" aria-busy />;
+  const loading = <main className="soon" aria-busy />;
+  if (state.kind === "loading") return loading;
   if (state.kind === "locked") return <SignIn error={state.error} />;
-  return <ComingSoon user={state.user} onSignOut={onSignOut} />;
+  return (
+    <Suspense fallback={loading}>
+      <Player user={state.user} onSignOut={onSignOut} />
+    </Suspense>
+  );
 }
