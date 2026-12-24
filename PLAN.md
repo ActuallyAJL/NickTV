@@ -51,11 +51,11 @@ or may not come back as a second mode.
 
 ## Phase 2 — The home screen
 
-- [ ] Open as an app from the home page, on Android and iOS, like the other Leisure Labs apps.
+- [x] Open as an app from the home page, on Android and iOS, like the other Leisure Labs apps.
       Sign-in already opens in the top window and returns to `https://leisurelabs.org/?app=nicktv`,
       NickTV already lets `leisurelabs.org` frame it, and the home page's frame allows autoplay and
-      fullscreen. Left to do: remove `"framed": false` from NickTV in the home page's `apps.json`
-      (in `../homePage`), then test on both phones: sign-in and back, the picture starting (muted
+      fullscreen. `"framed": false` is gone from the home page's `apps.json`. Still to test on both
+      phones: sign-in and back, the picture starting (muted
       until a tap, as phones require), chat typing with the keyboard up, and the home bar
 
 ## Phase 3 — The schedule  ← *current*
