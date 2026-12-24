@@ -10,10 +10,14 @@ const LEAD = 2000;
 // The page may ask for a stream that starts showing up to this far ahead (ms), to have it ready.
 export const FURTHEST = 60_000;
 
+// SCHEDULE_STORAGE, if set, holds the schedule apart from the rest (TABLE_STORAGE): this machine
+// points it at production's storage account, to watch the same schedule, while its chat and drift
+// reports stay in memory, out of production's.
 const stores = new Map();
 export const scheduleStore = (settings) => {
-  if (!stores.has(settings.TABLE_STORAGE)) stores.set(settings.TABLE_STORAGE, openStore(settings.TABLE_STORAGE));
-  return stores.get(settings.TABLE_STORAGE);
+  const where = settings.SCHEDULE_STORAGE || settings.TABLE_STORAGE;
+  if (!stores.has(where)) stores.set(where, openStore(where));
+  return stores.get(where);
 };
 
 /**

@@ -73,11 +73,9 @@ or may not come back as a second mode.
 - [x] The whole schedule in the Schedule panel, not just the next 24 hours: the API sends all of it
       (168 h, a few hundred rows). Days as prominent headings that open and close; on opening, today
       is open and every other day closed
-- [ ] The same schedule here as in production: point this machine's `TABLE_STORAGE` at the Azure
-      storage account (its connection string in `api/local.settings.json`, never in the repo) instead
-      of `memory`. Decide first whether chat and drift reports should be shared too, or only the
-      schedule (a separate setting for the schedule's table would keep local test messages out of
-      production's chat)
+- [x] The same schedule here as in production: `SCHEDULE_STORAGE` in `api/local.settings.json`
+      holds production's storage connection string (never in the repo), so only the schedule is
+      shared; local chat and drift reports stay in memory, out of production's
 - [ ] Admin page to edit the schedule
 
 ## Phase 4 — The synced player

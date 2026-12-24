@@ -6,6 +6,7 @@
     "PLEX_OWNER_ID": "from npm run plex-ids",
     "PLEX_URL": "http://127.0.0.1:32400",
     "TABLE_STORAGE": "memory",
+    "SCHEDULE_STORAGE": "production's storage connection string, to watch the same schedule (optional)",
     "SESSION_SECRET": "any-long-random-text",
     "SITE_URL": "http://localhost:4280"
   }

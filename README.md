@@ -83,7 +83,9 @@ One-time setup:
 1. Copy `api/local.settings.json.example` to `api/local.settings.json` (git-ignored) and fill it in.
    `npm run plex-ids` asks you to sign in to Plex, then prints the IDs of every server you can use.
    `PLEX_URL` is optional and replaces the server's address: `http://127.0.0.1:32400` for a server
-   on this machine.
+   on this machine. `SCHEDULE_STORAGE` is optional too: production's storage connection string
+   (`az storage account show-connection-string -n stnicktvprod`) plays production's schedule here,
+   while chat stays in memory.
 2. Install [Azure Functions Core Tools](https://learn.microsoft.com/azure/azure-functions/functions-run-local) v4, then:
 
 ```powershell
