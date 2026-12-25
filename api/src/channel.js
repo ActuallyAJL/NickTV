@@ -1,9 +1,10 @@
 // The channel: what's on, and where to watch it from. Everyone watches the same schedule
 // (schedule.js), at the same point, and nobody can choose or skip.
 import { randomUUID } from "node:crypto";
+import { isAdmin } from "./admin.js";
 import { getDeviceId, getSession } from "./auth.js";
 import { pickRandomItems, picturesAt, startStream } from "./plex.js";
-import { AHEAD, onAt, openStore, pictureOf, programsBetween, topUp } from "./schedule.js";
+import { AHEAD, EDIT_AFTER, onAt, openStore, pictureOf, programsBetween, topUp } from "./schedule.js";
 
 // Tuning in during a program's last moments gets the next one instead.
 const LEAD = 2000;
@@ -56,9 +57,10 @@ export async function tuneIn(request, settings, log, deps = {}) {
 }
 
 /**
- * GET /api/channel/guide → { now, pictures, programs: [{ title, subtitle, start, end, picture }] }:
- * the whole schedule, from what's on now. A program's picture is at `pictures` + its `picture`,
- * URL-encoded: the address carries the viewer's server token, as the stream's does.
+ * GET /api/channel/guide → { now, pictures, programs: [{ title, subtitle, start, end, picture }],
+ * admin, editableFrom }: the whole schedule, from what's on now. A program's picture is at
+ * `pictures` + its `picture`, URL-encoded: the address carries the viewer's server token, as the
+ * stream's does. `admin` says whether this viewer may change programs starting from `editableFrom`.
  */
 export async function guide(request, settings, log, deps = {}) {
   const { clock = Date.now, store = scheduleStore(settings) } = deps;
@@ -72,5 +74,7 @@ export async function guide(request, settings, log, deps = {}) {
     end: p.end,
     picture: pictureOf(p),
   }));
-  return { status: 200, jsonBody: { now, pictures: picturesAt(session.plexUrl, session.plexToken), programs } };
+  const pictures = picturesAt(session.plexUrl, session.plexToken);
+  const admin = isAdmin(session, settings);
+  return { status: 200, jsonBody: { now, pictures, programs, admin, editableFrom: now + EDIT_AFTER } };
 }

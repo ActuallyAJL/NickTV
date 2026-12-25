@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Picture from "./Picture";
+import { AddBefore, sendEdit } from "./ScheduleEdit";
 
 type Listing = { title: string; subtitle: string; start: number; end: number; picture?: string };
-type GuideData = { now: number; pictures?: string; programs: Listing[] };
+type GuideData = { now: number; pictures?: string; programs: Listing[]; admin?: boolean; editableFrom?: number };
 type Day = { key: string; label: string; programs: Listing[] };
 
 const REFRESH_MS = 60_000;
@@ -39,28 +40,42 @@ export default function Guide({ onClose }: { onClose: () => void }) {
   const [guide, setGuide] = useState<GuideData | null>(null);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<Set<string> | null>(null); // Days shown; today's at first.
+  const [editing, setEditing] = useState(false); // Admins only.
+  const [adding, setAdding] = useState<number | null>(null); // The program being added in front of.
+  const [note, setNote] = useState<string | null>(null);
   const panel = useRef<HTMLElement>(null);
   const onNow = useRef<HTMLLIElement>(null);
+  const live = useRef(true);
 
-  useEffect(() => {
-    let live = true;
-    const load = () =>
+  const load = useCallback(
+    () =>
       loadGuide().then(
         (g) => {
-          if (!live) return;
+          if (!live.current) return;
           setGuide(g);
           setFailed(false);
           setOpen((o) => o ?? new Set([dayKey(g.now)]));
         },
-        (err) => live && (console.error(err), setFailed(true)),
-      );
+        (err) => live.current && (console.error(err), setFailed(true)),
+      ),
+    [],
+  );
+
+  useEffect(() => {
+    live.current = true;
     load();
     const timer = setInterval(load, REFRESH_MS);
     return () => {
-      live = false;
+      live.current = false;
       clearInterval(timer);
     };
-  }, []);
+  }, [load]);
+
+  const remove = async (p: Listing) => {
+    if (!confirm(`Take ${p.title} at ${time.format(p.start)} off the schedule? Later programs move up.`)) return;
+    setNote(await sendEdit({ action: "remove", start: p.start }));
+    load();
+  };
 
   useEffect(() => {
     panel.current?.focus();
@@ -86,11 +101,25 @@ export default function Guide({ onClose }: { onClose: () => void }) {
     <aside className="tv-panel tv-guide" aria-label="Schedule" tabIndex={-1} ref={panel}>
       <header>
         <h2>Schedule</h2>
+        {guide?.admin && (
+          <button
+            className="tv-edit-toggle"
+            aria-pressed={editing}
+            onClick={() => (setEditing(!editing), setAdding(null), setNote(null))}
+          >
+            {editing ? "Done" : "Edit"}
+          </button>
+        )}
         <button onClick={onClose} aria-label="Close the schedule">
           ✕
         </button>
       </header>
       {!guide && <p className="tv-panel-note">{failed ? "Couldn't load the schedule." : "Loading…"}</p>}
+      {editing && (
+        <p className="tv-edit-note tv-edit-banner" role="status">
+          {note ?? "Programs starting in the next five minutes are locked."}
+        </p>
+      )}
       {guide && (
         <div className="tv-guide-days">
           {byDay(guide).map((d) => {
@@ -121,6 +150,22 @@ export default function Guide({ onClose }: { onClose: () => void }) {
                               <progress max={p.end - p.start} value={guide.now - p.start} aria-label="How far in" />
                             )}
                           </div>
+                          {editing && p.start >= (guide.editableFrom ?? Infinity) && (
+                            <div className="tv-edit-actions">
+                              {adding === p.start ? (
+                                <AddBefore
+                                  before={p.start}
+                                  onDone={() => (setAdding(null), setNote(null), load())}
+                                  onCancel={() => setAdding(null)}
+                                />
+                              ) : (
+                                <>
+                                  <button onClick={() => setAdding(p.start)}>Add before</button>
+                                  <button onClick={() => remove(p)}>Remove</button>
+                                </>
+                              )}
+                            </div>
+                          )}
                         </li>
                       );
                     })}

@@ -8,12 +8,14 @@ const LONGEST = 24 * HOUR; // No program runs longer, so this far back finds the
 export const BATCH = 40; // Most programs added per top-up: one transaction, and quick enough to wait for.
 const SHORTEST = HOUR / 2; // For guessing how many programs fill a gap; extra picks go unused.
 const JOIN_LATEST = 0.8; // A cold start begins somewhere in the first 80%, as if already on.
+// Admins can't change programs starting sooner than this: pages may already be getting them ready.
+export const EDIT_AFTER = 5 * 60_000;
 
 /** A program: { start, end } in ms since 1970, the Plex item, how to show it, for an episode its
  * season and episode numbers (-1 for a movie), and its picture's path on the server: the episode's
  * own, else its season's poster, else its show's (a movie's poster for a movie). Plex sends these
  * with the item, so keeping one costs nothing. */
-function program(item, start) {
+export function program(item, start) {
   const episode = item.type === "episode";
   return {
     start,
@@ -71,6 +73,28 @@ export async function topUp(store, pick, now, random = Math.random) {
   throw new Error("Schedule: couldn't top it up");
 }
 
+/**
+ * Changes the schedule from the program starting at `at` on, for admins: `change(programs)` gets
+ * the programs from there to the end and returns the new list, which is laid back to back from
+ * `at`, so later programs move up or back. Returns "done", or why not: "too-soon" (see
+ * EDIT_AFTER), "missing" (no program starts at `at`) or "busy" (the schedule changed meanwhile).
+ */
+export async function editFrom(store, at, change, now) {
+  if (!(at >= now + EDIT_AFTER)) return "too-soon";
+  const tail = await store.readTail();
+  if (!tail) return "missing";
+  const old = (await store.list(at, tail.end + 1)).sort((a, b) => a.start - b.start);
+  if (old[0]?.start !== at) return "missing";
+  let start = at;
+  const laid = change(old).map((p) => {
+    const moved = { ...p, start, end: start + (p.end - p.start) };
+    start = moved.end;
+    return moved;
+  });
+  const ok = await store.replaceFrom(old.map((p) => p.start), laid, start, tail.etag);
+  return ok ? "done" : "busy";
+}
+
 /** Programs on at any time from `from` to `to`, in order. */
 export async function programsBetween(store, from, to) {
   const found = await store.list(from - LONGEST, to);
@@ -89,13 +113,14 @@ const PARTITION = "channel";
 const TAIL = "tail";
 const rowKey = (start) => `p${String(start).padStart(15, "0")}`; // Sorts by time; "tail" sorts after.
 
-/** TABLE_STORAGE: "memory" (this process only; for working on one machine) or a connection string. */
-export function openStore(connection) {
-  return connection === "memory" ? memoryStore() : tableStore(connection);
+/** TABLE_STORAGE: "memory" (this process only; for working on one machine) or a connection string.
+ * `name` is the table's, which only checks of the storage itself change. */
+export function openStore(connection, name = "schedule") {
+  return connection === "memory" ? memoryStore() : tableStore(connection, name);
 }
 
-function tableStore(connection) {
-  const table = TableClient.fromConnectionString(connection, "schedule", {
+function tableStore(connection, name) {
+  const table = TableClient.fromConnectionString(connection, name, {
     allowInsecureConnection: connection.includes("UseDevelopmentStorage"), // Azurite is plain HTTP.
   });
   let ready; // The table exists in Azure (infra/main.bicep); elsewhere it's made on first use.
@@ -136,6 +161,26 @@ function tableStore(connection) {
         throw err;
       }
     },
+    // An admin's edit: the tail first, so a top-up racing it loses and reads the new end; then the
+    // new rows; then the old rows that are no longer used. A transaction holds at most 100 changes,
+    // so this takes a few, and someone reading meanwhile may see both for a moment, never a gap.
+    async replaceFrom(oldStarts, programs, end, etag) {
+      await open();
+      try {
+        await table.updateEntity({ partitionKey: PARTITION, rowKey: TAIL, end }, "Replace", { etag });
+      } catch (err) {
+        if (lost(err)) return false;
+        throw err;
+      }
+      const row = (p) => ({ partitionKey: PARTITION, rowKey: rowKey(p.start), ...p });
+      const kept = new Set(programs.map((p) => p.start));
+      const actions = [
+        ...programs.map((p) => ["upsert", row(p), "Replace"]),
+        ...oldStarts.filter((s) => !kept.has(s)).map((s) => ["delete", { partitionKey: PARTITION, rowKey: rowKey(s) }]),
+      ];
+      for (let i = 0; i < actions.length; i += 100) await table.submitTransaction(actions.slice(i, i + 100));
+      return true;
+    },
   };
 }
 
@@ -155,6 +200,13 @@ export function memoryStore() {
       if (tail ? etag !== String(tail.version) : etag) return false;
       if (added.some((p) => programs.has(p.start))) return false;
       for (const p of added) programs.set(p.start, { ...p });
+      tail = { end, version: ++version };
+      return true;
+    },
+    async replaceFrom(oldStarts, replaced, end, etag) {
+      if (!tail || etag !== String(tail.version)) return false;
+      for (const start of oldStarts) programs.delete(start);
+      for (const p of replaced) programs.set(p.start, { ...p });
       tail = { end, version: ++version };
       return true;
     },

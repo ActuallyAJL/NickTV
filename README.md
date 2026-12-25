@@ -57,7 +57,17 @@ The **Schedule** button shows the whole schedule, a week (`/api/channel/guide`),
 the other days closed until tapped. Programs and chat messages show a small picture of what was on
 (the episode's own, else its season's or show's poster), which the browser fetches straight from
 Plex at 128×72 through Plex's photo resizer: the schedule keeps only each picture's path, which Plex
-sends with the item anyway, so pictures cost Azure nothing and Plex a few kilobytes each. The server must be reachable from both the API and every viewer: turn on **Remote Access** in the
+sends with the item anyway, so pictures cost Azure nothing and Plex a few kilobytes each.
+
+**Admins** (the Plex server's owner, plus the Plex account IDs in the `ADMINS` app setting) see an
+**Edit** button there. They can take out an upcoming program or put a movie, an episode, or a show
+(a random episode of it) in front of one, searching the server's libraries; later programs move up
+or back so the schedule stays back to back. What's on and anything starting within five minutes
+are locked, as viewers' pages may already be getting it ready. `deployAzure.ps1 -Admins <ids>`
+sets the list (or `NickTvAdmins` in the vault); an account's ID is in the chat table's `userId`
+once it has posted.
+
+The server must be reachable from both the API and every viewer: turn on **Remote Access** in the
 server's settings. Each sign-in asks Plex for the server's current HTTPS address on the internet
 (a `*.plex.direct` name), so a changing home IP address is fine; someone signed in before a change
 has to sign in again. Plex's relay is never used: it is too slow for video. Firefox has no HLS of

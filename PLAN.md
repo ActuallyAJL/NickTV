@@ -28,7 +28,7 @@ or may not come back as a second mode.
 - **Cold start:** with no schedule, pick something at once and start it at a random point, as if it
   had already been playing. Fill in the rest in the background. Nobody waits for the full schedule.
 - **Viewers** can see the whole schedule (the next 168 hours), shown by day.
-- **Admins** can edit the schedule.
+- **Admins** can edit the schedule: the Plex server's owner, plus the accounts in `ADMINS` (DrLeisure and seaman187).
 - **Chat:** each message records the username, what the sender's own picture was showing, and how
   far into it, shown as `Show-S2E12@0:12:05` (`Title@1:02:05` for a movie). The picture may lag
   the schedule, so the page sends its program and position; the server checks them against the
@@ -47,7 +47,6 @@ or may not come back as a second mode.
 - [x] Deployed, with the server's address taken from Plex at each sign-in (Remote Access on, port 32400 forwarded)
 - [ ] An account without access to the server is refused
 - [x] Discord Azure app settings deleted
-- [ ] Discord application and its vault entries deleted
 
 ## Phase 2 — The home screen
 
@@ -76,7 +75,10 @@ or may not come back as a second mode.
 - [x] The same schedule here as in production: `SCHEDULE_STORAGE` in `api/local.settings.json`
       holds production's storage connection string (never in the repo), so only the schedule is
       shared; local chat and drift reports stay in memory, out of production's
-- [ ] Admin page to edit the schedule
+- [x] Admins edit the schedule in the Schedule panel (Edit): take out an upcoming program, or put a
+      movie, an episode or a random episode of a show in front of one; later programs move. Nothing
+      starting within five minutes can change
+- [ ] Add seaman187's Plex account ID to `ADMINS`, unless he is the server's owner (already an admin)
 
 ## Phase 4 — The synced player
 
@@ -130,6 +132,5 @@ or may not come back as a second mode.
 
 ## Open questions (decide when we get there)
 
-- **Who is an admin:** the Plex server's owner, plus a list of Plex accounts?
 - **Between programs:** straight to the next one, or a short filler to land on round times?
 - **Chat history:** keep it forever, and can admins delete messages?

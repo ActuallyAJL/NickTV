@@ -380,6 +380,63 @@ html, body, #root { height: 100%; margin: 0; }
 .tv-guide progress::-moz-progress-bar { background: #e5a00d; }
 .tv-panel-note { padding: 20px; margin: 0; opacity: 0.8; }
 
+/* Admins' editing, in the Schedule panel. */
+.tv-panel header .tv-edit-toggle {
+  margin-left: auto;
+  margin-right: 4px;
+  padding: 4px 12px;
+  border: 1px solid rgb(255 255 255 / 0.4);
+  font-size: 14px;
+}
+.tv-panel header .tv-edit-toggle[aria-pressed="true"] { background: #e5a00d; border-color: #e5a00d; color: #1a1a1a; }
+.tv-edit-banner { padding: 10px 20px; border-bottom: 1px solid rgb(255 255 255 / 0.1); }
+.tv-edit-note { margin: 0; font-size: 13px; color: rgb(255 255 255 / 0.75); }
+.tv-edit-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.tv-edit-actions > button,
+.tv-edit-cancel {
+  padding: 4px 12px;
+  border: 1px solid rgb(255 255 255 / 0.3);
+  border-radius: 999px;
+  background: none;
+  color: white;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.tv-edit-actions > button:hover,
+.tv-edit-cancel:hover { background: rgb(255 255 255 / 0.12); }
+.tv-edit-add { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.tv-edit-add input {
+  padding: 8px 14px;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.08);
+  color: white;
+  font: inherit;
+  font-size: 14px;
+}
+.tv-edit-add ul { margin: 0; padding: 0; list-style: none; }
+.tv-edit-add li { display: block; padding: 0; }
+.tv-edit-add li button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: white;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tv-edit-add li button:hover { background: rgb(255 255 255 / 0.1); }
+.tv-edit-add li button span { display: flex; flex-direction: column; min-width: 0; }
+.tv-edit-add li strong { font-size: 14px; }
+.tv-edit-add li small { font-size: 12px; opacity: 0.75; }
+.tv-edit-cancel { align-self: flex-start; }
+
 /* The chat ends above the bar, so its box is always in sight. */
 .tv-chat { bottom: 140px; border-bottom-left-radius: 12px; }
 .tv-chat ol { padding-bottom: 8px; }
@@ -446,6 +503,9 @@ html, body, #root { height: 100%; margin: 0; }
 .tv-sound:focus-visible,
 .tv-guide-button:focus-visible,
 .tv-guide h3 button:focus-visible,
+.tv-edit-actions button:focus-visible,
+.tv-edit-add input:focus-visible,
+.tv-edit-add li button:focus-visible,
 .tv-panel header button:focus-visible,
 .tv-chat input:focus-visible,
 .tv-chat form button:focus-visible,

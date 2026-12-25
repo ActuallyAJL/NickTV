@@ -9,11 +9,14 @@
 
   The Plex server comes from the local SecretStore vault 'LeisureLabs':
     NickTvPlexServerId, NickTvPlexOwnerId   who gets in (npm run plex-ids prints both)
+    NickTvAdmins (optional)                  Plex account IDs, comma-separated, who may edit the
+                                             schedule besides the server's owner; -Admins wins
   Its address isn't a setting: each sign-in asks Plex for it, so it needs Remote Access on.
 
 .EXAMPLE
   ./scripts/deployAzure.ps1             # everything
   ./scripts/deployAzure.ps1 -SkipBicep  # root already deployed the Bicep; do the rest
+  ./scripts/deployAzure.ps1 -SkipBicep -Admins 1234,5678   # and set who else is an admin
 #>
 param(
   [switch]$SkipBicep,
@@ -21,7 +24,8 @@ param(
   [string]$Location = 'eastus2',
   [string]$Repo = 'ActuallyAJL/NickTV',
   [string]$GitHubUser = 'ActuallyAJL',
-  [string]$Vault = 'LeisureLabs'
+  [string]$Vault = 'LeisureLabs',
+  [string]$Admins   # Without it (or NickTvAdmins in the vault), ADMINS is left as it is.
 )
 
 $ErrorActionPreference = 'Stop'
@@ -36,6 +40,9 @@ try {
   $plex = @{
     PLEX_SERVER_ID = Get-Secret -Vault $Vault -Name NickTvPlexServerId -AsPlainText
     PLEX_OWNER_ID  = Get-Secret -Vault $Vault -Name NickTvPlexOwnerId -AsPlainText
+  }
+  if (-not $Admins) {
+    try { $Admins = Get-Secret -Vault $Vault -Name NickTvAdmins -AsPlainText -ErrorAction Stop } catch { }
   }
 
   az account set --subscription $Subscription
@@ -66,6 +73,7 @@ try {
   $storage = az storage account show-connection-string --name $out.storageAccountName.value `
     --resource-group $rg --query connectionString -o tsv
   $settings += "TABLE_STORAGE=$storage"
+  if ($Admins) { $settings += "ADMINS=$($Admins -replace '\s', '')" }
   if (-not $current.SESSION_SECRET) {
     $settings += "SESSION_SECRET=$([Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)))"
   }

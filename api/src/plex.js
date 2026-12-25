@@ -168,3 +168,50 @@ export async function startStream(server, clientId, token, { item, offset, sessi
   // `stop` ends the server's conversion when the player moves on, so they don't pile up.
   return { url: `${transcode}/start.m3u8?${params}`, stop: `${transcode}/stop?${done}` };
 }
+
+// What admins can put on: movies and episodes, or a show for a random episode of it.
+const SEARCHED = new Set(["movie", "show", "episode"]);
+
+/** How an item is shown to admins choosing one: { key, type, title, subtitle, picture }. */
+function choice(item) {
+  const episode = item.type === "episode";
+  return {
+    key: String(item.ratingKey),
+    type: item.type,
+    title: episode ? item.grandparentTitle : item.title,
+    subtitle: episode
+      ? `S${item.parentIndex} · E${item.index} · ${item.title}`
+      : item.type === "show"
+        ? "A random episode"
+        : item.year
+          ? String(item.year)
+          : "",
+    picture: item.thumb || item.parentThumb || item.grandparentThumb || "",
+  };
+}
+
+/** Movies, shows and episodes on the server matching `query`, best first, for admins. */
+export async function searchItems(server, clientId, token, query, fetch = globalThis.fetch) {
+  const params = new URLSearchParams({ query, limit: "10", includeCollections: "0" });
+  const found = (await call(fetch, `${server}/hubs/search?${params}`, { clientId, token })).MediaContainer;
+  return (found?.Hub ?? [])
+    .filter((hub) => SEARCHED.has(hub.type))
+    .flatMap((hub) => hub.Metadata ?? [])
+    .filter((item) => SEARCHED.has(item.type))
+    .map(choice);
+}
+
+/**
+ * The movie or episode with this key, ready for the schedule (with a duration), or null. A show's
+ * key gives one of its episodes at random.
+ */
+export async function getItem(server, clientId, token, key, fetch = globalThis.fetch, random = Math.random) {
+  if (!/^\d+$/.test(key)) return null; // Plex keys are numbers; anything else isn't one of ours.
+  const get = (path) => call(fetch, `${server}${path}`, { clientId, token }).then((r) => r.MediaContainer?.Metadata ?? []);
+  let [item] = await get(`/library/metadata/${key}`);
+  if (item?.type === "show") {
+    const episodes = (await get(`/library/metadata/${key}/allLeaves`)).filter((e) => e.duration > 0);
+    item = episodes[Math.floor(random() * episodes.length)];
+  }
+  return (item?.type === "movie" || item?.type === "episode") && item.duration > 0 ? item : null;
+}

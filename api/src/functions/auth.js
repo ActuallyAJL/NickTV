@@ -1,4 +1,5 @@
 import { app } from "@azure/functions";
+import { editSchedule, search } from "../admin.js";
 import { complete, login, logout, me, readSettings } from "../auth.js";
 import { guide, tuneIn } from "../channel.js";
 import { postChat, readChat } from "../chat.js";
@@ -28,6 +29,8 @@ route("logout", "POST", "auth/logout", logout);
 route("me", "GET", "me", me);
 route("tune-in", "GET", "channel/tune-in", tuneIn);
 route("guide", "GET", "channel/guide", guide);
+route("search", "GET", "channel/search", search);
+route("schedule-edit", "POST", "channel/schedule", editSchedule);
 route("chat-read", "GET", "chat", readChat);
 route("chat-post", "POST", "chat", postChat);
 route("clock", "GET", "clock", readClock);
