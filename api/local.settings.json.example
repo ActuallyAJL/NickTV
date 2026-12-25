@@ -8,6 +8,8 @@
     "TABLE_STORAGE": "memory",
     "ADMINS": "Plex account IDs, comma-separated, who may edit the schedule besides the server's owner",
     "SCHEDULE_STORAGE": "production's storage connection string, to watch the same schedule (optional)",
+    "MARATHON_CHANCE": "1",
+    "MARATHON_MOVIES": "3",
     "SESSION_SECRET": "any-long-random-text",
     "SITE_URL": "http://localhost:4280"
   }

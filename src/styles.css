@@ -365,6 +365,30 @@ html, body, #root { height: 100%; margin: 0; }
 .tv-guide strong { font-size: 15px; }
 .tv-guide span { font-size: 13px; opacity: 0.75; }
 .tv-guide-on { background: rgb(229 160 13 / 0.18); }
+/* A marathon: a banner where it begins, and a bar down the side of each of its movies. */
+.tv-guide-marathon-head {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-top: 6px;
+  background: linear-gradient(90deg, rgb(214 64 69 / 0.35), rgb(214 64 69 / 0.08));
+  border-left: 4px solid #d64045;
+}
+.tv-guide-marathon-head strong { font-size: 16px; }
+.tv-guide-in-marathon { border-left: 4px solid #d64045; }
+.tv-marathon-badge {
+  font-size: 12px !important;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #fff;
+  opacity: 1 !important;
+  background: #d64045;
+  border-radius: 4px;
+  padding: 2px 8px;
+}
+.tv-guide span.tv-marathon-part { color: #ff8a8e; opacity: 1; font-weight: 600; }
 .tv-guide-on time { color: #e5a00d; font-weight: 600; }
 .tv-guide progress {
   width: 100%;

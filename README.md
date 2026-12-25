@@ -22,8 +22,21 @@ To switch servers, change `PLEX_SERVER_ID` and `PLEX_OWNER_ID`.
 ## Playing
 
 Everyone watches one schedule, at the same point. It lives in Table Storage
-([`api/src/schedule.js`](api/src/schedule.js)): one row per program, back to back, made from random
-movies and episodes (every one equally likely). It is only made while someone watches: each
+([`api/src/schedule.js`](api/src/schedule.js)): one row per program, back to back. It is made in
+blocks ([`api/src/lineup.js`](api/src/lineup.js)), each from a random movie or episode (every one
+equally likely):
+
+- **A show** plays several episodes in a row, in order from the one picked: as many as make the
+  block last closest to an hour (or two hours, half the time) and end closest to the top of an hour,
+  the minutes off each added together. A show under half an hour always plays at least two.
+- **A movie** plays alone, but it is the one of three random movies that ends closest to the hour.
+- **A marathon:** a movie in a series (a Plex collection of movies that isn't a smart one) now and
+  then brings the whole series from its first movie instead: the first three, then each one after
+  that half as likely as the last. `MARATHON_CHANCE` (a percentage, default 1) and
+  `MARATHON_MOVIES` (default 3) set them. The Schedule panel marks marathons.
+
+Movies can't be cut, so blocks don't all start on the hour: about ten minutes off on average (the
+show after a movie pulls it back). It is only made while someone watches: each
 `/api/channel/tune-in` (arriving, or a program ending) tops it up to a week ahead, adding only what
 the gap needs. Viewers arriving together can't make two schedules: each top-up is one transaction
 that only succeeds if nobody else's got there first. With nothing on (the first visit, or after a
@@ -64,7 +77,8 @@ sends with the item anyway, so pictures cost Azure nothing and Plex a few kiloby
 (a random episode of it) in front of one, searching the server's libraries; later programs move up
 or back so the schedule stays back to back. What's on and anything starting within five minutes
 are locked, as viewers' pages may already be getting it ready. `deployAzure.ps1 -Admins <ids>`
-sets the list (or `NickTvAdmins` in the vault); an account's ID is in the chat table's `userId`
+sets the list (or `NickTvAdmins` in the vault), and `-MarathonChance` and `-MarathonMovies` the
+marathon settings; an account's ID is in the chat table's `userId`
 once it has posted.
 
 The server must be reachable from both the API and every viewer: turn on **Remote Access** in the

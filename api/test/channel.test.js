@@ -78,20 +78,21 @@ test("random picks are different items, every one equally likely, never music", 
 
 test("everyone tuning in sees the same program at the same point", async () => {
   const store = memoryStore();
-  let now = T0;
+  let now = T0 + 10 * 60_000;
   const deps = { fetch: fakeServer().fetch, store, clock: () => now, random: sequence(0, 0.5) };
   const first = await tune(deps);
   assert.equal(first.status, 200);
-  // A cold start begins partway in: 0.5 of the first 80% of a 2-hour movie is 48 minutes.
+  // A cold start begins partway in, as if it had been on, and ends on the hour: this 2-hour movie
+  // could end at 9 or 10 pm, and 0.5 picks 10, so it began at 8, ten minutes ago.
   assert.equal(first.jsonBody.title, "Movie 0");
-  assert.equal(offsetOf(first), 48 * 60);
-  assert.equal(first.jsonBody.start, T0 - 48 * 60_000);
+  assert.equal(offsetOf(first), 10 * 60);
+  assert.equal(first.jsonBody.start, T0);
   assert.equal(first.jsonBody.end, first.jsonBody.start + 2 * HOUR);
 
   now += 90_000; // Someone else, a minute and a half later.
   const second = await tune({ ...deps, random: sequence(0.9, 0.9) });
   assert.equal(second.jsonBody.title, "Movie 0");
-  assert.equal(offsetOf(second), 48 * 60 + 90);
+  assert.equal(offsetOf(second), 10 * 60 + 90);
   assert.equal(second.jsonBody.now, now);
 });
 
@@ -119,7 +120,7 @@ test("the stream is a browser-ready HLS address, with the token sent in a header
   assert.equal(url.origin + url.pathname, `${SERVER}/video/:/transcode/universal/start.m3u8`);
   assert.equal(url.searchParams.get("path"), "/library/metadata/m0");
   assert.equal(url.searchParams.get("protocol"), "hls");
-  assert.equal(url.searchParams.get("offset"), "0");
+  assert.equal(url.searchParams.get("offset"), String((T0 - res.jsonBody.start) / 1000));
   assert.equal(url.searchParams.get("X-Plex-Token"), "server-token");
   assert.equal(url.searchParams.get("X-Plex-Client-Identifier"), DEVICE);
   assert.equal(url.searchParams.get("videoResolution"), "1280x720"); // Light on the server's upload.

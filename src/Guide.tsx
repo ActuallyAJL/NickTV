@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import Picture from "./Picture";
 import { AddBefore, sendEdit } from "./ScheduleEdit";
 
-type Listing = { title: string; subtitle: string; start: number; end: number; picture?: string };
+type Marathon = { title: string; part: number; parts: number };
+type Listing = { title: string; subtitle: string; start: number; end: number; picture?: string; marathon?: Marathon };
 type GuideData = { now: number; pictures?: string; programs: Listing[]; admin?: boolean; editableFrom?: number };
 type Day = { key: string; label: string; programs: Listing[] };
 
@@ -137,36 +138,57 @@ export default function Guide({ onClose }: { onClose: () => void }) {
                 </h3>
                 {expanded && (
                   <ol id={`day-${d.key}`}>
-                    {d.programs.map((p) => {
+                    {d.programs.map((p, i) => {
                       const on = p.start <= guide.now && guide.now < p.end;
+                      const m = p.marathon;
+                      // A marathon is announced where it begins, or where the day's list picks it up.
+                      const before = d.programs[i - 1]?.marathon;
+                      const announce = m && (m.part === 1 || i === 0 || before?.title !== m.title || before.part !== m.part - 1);
+                      const classes = [on && "tv-guide-on", m && "tv-guide-in-marathon"].filter(Boolean).join(" ");
                       return (
-                        <li key={p.start} className={on ? "tv-guide-on" : undefined} ref={on ? onNow : undefined}>
-                          <time dateTime={new Date(p.start).toISOString()}>{on ? "Now" : time.format(p.start)}</time>
-                          <Picture pictures={guide.pictures ?? null} path={p.picture} />
-                          <div>
-                            <strong>{p.title}</strong>
-                            {p.subtitle && <span>{p.subtitle}</span>}
-                            {on && (
-                              <progress max={p.end - p.start} value={guide.now - p.start} aria-label="How far in" />
-                            )}
-                          </div>
-                          {editing && p.start >= (guide.editableFrom ?? Infinity) && (
-                            <div className="tv-edit-actions">
-                              {adding === p.start ? (
-                                <AddBefore
-                                  before={p.start}
-                                  onDone={() => (setAdding(null), setNote(null), load())}
-                                  onCancel={() => setAdding(null)}
-                                />
-                              ) : (
-                                <>
-                                  <button onClick={() => setAdding(p.start)}>Add before</button>
-                                  <button onClick={() => remove(p)}>Remove</button>
-                                </>
+                        <Fragment key={p.start}>
+                          {announce && (
+                            <li className="tv-guide-marathon-head">
+                              <span className="tv-marathon-badge">Marathon</span>
+                              <strong>{m.title}</strong>
+                              <span>
+                                {m.parts} movies{m.part > 1 ? `, from part ${m.part}` : ""}
+                              </span>
+                            </li>
+                          )}
+                          <li className={classes || undefined} ref={on ? onNow : undefined}>
+                            <time dateTime={new Date(p.start).toISOString()}>{on ? "Now" : time.format(p.start)}</time>
+                            <Picture pictures={guide.pictures ?? null} path={p.picture} />
+                            <div>
+                              <strong>{p.title}</strong>
+                              {m && (
+                                <span className="tv-marathon-part">
+                                  Marathon · {m.part} of {m.parts}
+                                </span>
+                              )}
+                              {p.subtitle && <span>{p.subtitle}</span>}
+                              {on && (
+                                <progress max={p.end - p.start} value={guide.now - p.start} aria-label="How far in" />
                               )}
                             </div>
-                          )}
-                        </li>
+                            {editing && p.start >= (guide.editableFrom ?? Infinity) && (
+                              <div className="tv-edit-actions">
+                                {adding === p.start ? (
+                                  <AddBefore
+                                    before={p.start}
+                                    onDone={() => (setAdding(null), setNote(null), load())}
+                                    onCancel={() => setAdding(null)}
+                                  />
+                                ) : (
+                                  <>
+                                    <button onClick={() => setAdding(p.start)}>Add before</button>
+                                    <button onClick={() => remove(p)}>Remove</button>
+                                  </>
+                                )}
+                              </div>
+                            )}
+                          </li>
+                        </Fragment>
                       );
                     })}
                   </ol>

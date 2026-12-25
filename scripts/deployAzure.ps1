@@ -17,6 +17,8 @@
   ./scripts/deployAzure.ps1             # everything
   ./scripts/deployAzure.ps1 -SkipBicep  # root already deployed the Bicep; do the rest
   ./scripts/deployAzure.ps1 -SkipBicep -Admins 1234,5678   # and set who else is an admin
+  ./scripts/deployAzure.ps1 -SkipBicep -MarathonChance 2 -MarathonMovies 4
+      # a movie in a series starts a marathon 2% of the time, aiming for 4 movies (defaults 1 and 3)
 #>
 param(
   [switch]$SkipBicep,
@@ -25,7 +27,9 @@ param(
   [string]$Repo = 'ActuallyAJL/NickTV',
   [string]$GitHubUser = 'ActuallyAJL',
   [string]$Vault = 'LeisureLabs',
-  [string]$Admins   # Without it (or NickTvAdmins in the vault), ADMINS is left as it is.
+  [string]$Admins,  # Without it (or NickTvAdmins in the vault), ADMINS is left as it is.
+  [string]$MarathonChance,  # MARATHON_CHANCE, a percentage; left as it is without it.
+  [string]$MarathonMovies   # MARATHON_MOVIES; left as it is without it.
 )
 
 $ErrorActionPreference = 'Stop'
@@ -74,6 +78,8 @@ try {
     --resource-group $rg --query connectionString -o tsv
   $settings += "TABLE_STORAGE=$storage"
   if ($Admins) { $settings += "ADMINS=$($Admins -replace '\s', '')" }
+  if ($MarathonChance) { $settings += "MARATHON_CHANCE=$MarathonChance" }
+  if ($MarathonMovies) { $settings += "MARATHON_MOVIES=$MarathonMovies" }
   if (-not $current.SESSION_SECRET) {
     $settings += "SESSION_SECRET=$([Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)))"
   }

@@ -1,13 +1,14 @@
 // The channel's schedule: one list of programs, the same for everyone, each starting when the last
 // one ends. It is only made while someone is watching (PLAN.md, "Rules for the channel").
 import { TableClient, odata } from "@azure/data-tables";
+import { lineUp } from "./lineup.js";
 
 const HOUR = 60 * 60 * 1000;
 export const AHEAD = 168 * HOUR; // Always topped up this far ahead.
 const LONGEST = 24 * HOUR; // No program runs longer, so this far back finds the one that's on.
-export const BATCH = 40; // Most programs added per top-up: one transaction, and quick enough to wait for.
-const SHORTEST = HOUR / 2; // For guessing how many programs fill a gap; extra picks go unused.
-const JOIN_LATEST = 0.8; // A cold start begins somewhere in the first 80%, as if already on.
+// Programs added per top-up, about: one transaction (100 rows at most, and a block can run past
+// this), and quick enough to wait for.
+export const BATCH = 40;
 // Admins can't change programs starting sooner than this: pages may already be getting them ready.
 export const EDIT_AFTER = 5 * 60_000;
 
@@ -15,9 +16,10 @@ export const EDIT_AFTER = 5 * 60_000;
  * season and episode numbers (-1 for a movie), and its picture's path on the server: the episode's
  * own, else its season's poster, else its show's (a movie's poster for a movie). Plex sends these
  * with the item, so keeping one costs nothing. */
-export function program(item, start) {
+export function program(item, start, marathon) {
   const episode = item.type === "episode";
   return {
+    ...(marathon && { marathon: marathon.title, part: marathon.part, parts: marathon.parts }),
     start,
     end: start + item.duration,
     item: String(item.ratingKey),
@@ -44,26 +46,21 @@ export function episodeOf(p) {
 }
 
 /**
- * Tops the schedule up to AHEAD from `now`, if it's running low. `pick(n)` gives up to n random
- * Plex items with a duration. When several viewers do this at once, one wins and the others read
- * its result and go on from there, so programs never overlap.
+ * Tops the schedule up to AHEAD from `now`, if it's running low, in blocks (lineup.js): `library`
+ * brings the Plex items, and `marathon` is marathonSettings(). When several viewers do this at
+ * once, one wins and the others read its result and go on from there, so programs never overlap.
  */
-export async function topUp(store, pick, now, random = Math.random) {
+export async function topUp(store, library, now, marathon, random = Math.random) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const tail = await store.readTail();
-    let end = tail && tail.end > now ? tail.end : null; // null: nothing on now (new, or ran out).
-    if (end !== null && end >= now + AHEAD) return;
+    const from = tail && tail.end > now ? tail.end : null; // null: nothing on now (new, or ran out).
+    if (from !== null && from >= now + AHEAD) return;
 
-    // Only about as many as the gap needs: once it's full, each program that ends adds one or two.
-    const gap = end === null ? AHEAD : now + AHEAD - end;
-    const programs = [];
-    for (const item of await pick(Math.min(BATCH, Math.ceil(gap / SHORTEST)))) {
-      if (end !== null && end >= now + AHEAD) break;
-      const start = end ?? now - Math.floor(random() * item.duration * JOIN_LATEST);
-      programs.push(program(item, start));
-      end = start + item.duration;
-    }
-    if (!programs.length) return; // Nothing to play.
+    // Only about as many as the gap needs: once it's full, each block that ends adds one or two.
+    const laid = await lineUp(library, { from, until: now + AHEAD, now, most: BATCH, marathon }, random);
+    if (!laid.length) return; // Nothing to play.
+    const programs = laid.map((p) => program(p.item, p.start, p.marathon));
+    const end = programs.at(-1).end;
     if (await store.append(programs, end, tail?.etag)) return;
     // Someone else topped it up first. If that left something on, theirs will do: later visits
     // add the rest. Otherwise try again from what they wrote.
@@ -143,8 +140,8 @@ function tableStore(connection, name) {
       const filter = odata`PartitionKey eq ${PARTITION} and RowKey ge ${rowKey(Math.max(0, from))} and RowKey lt ${rowKey(to)}`;
       const found = [];
       for await (const row of table.listEntities({ queryOptions: { filter } })) {
-        const { start, end, item, title, subtitle, season, episode, picture } = row;
-        found.push({ start, end, item, title, subtitle, season, episode, picture });
+        const { start, end, item, title, subtitle, season, episode, picture, marathon, part, parts } = row;
+        found.push({ start, end, item, title, subtitle, season, episode, picture, ...(marathon && { marathon, part, parts }) });
       }
       return found;
     },

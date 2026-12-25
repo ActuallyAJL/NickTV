@@ -121,6 +121,40 @@ export async function pickRandomItems(server, clientId, token, count, fetch = gl
   return items.filter((item) => item?.duration > 0);
 }
 
+const metadata = (fetch, server, clientId, token, path) =>
+  call(fetch, `${server}${path}`, { clientId, token }).then((r) => r.MediaContainer ?? {});
+
+/** All of an episode's show's episodes, in order (season by season), each with a duration. */
+export async function showEpisodes(server, clientId, token, episode, fetch = globalThis.fetch) {
+  const show = String(episode.grandparentRatingKey ?? "");
+  if (!/^\d+$/.test(show)) return [episode];
+  const found = await metadata(fetch, server, clientId, token, `/library/metadata/${show}/allLeaves`);
+  return (found.Metadata ?? []).filter((e) => e.type === "episode" && e.duration > 0);
+}
+
+/**
+ * The series a movie belongs to, as { title, movies } with its movies in the collection's own
+ * order (release order, unless the server's owner set another), or null. A series is a Plex
+ * collection of two or more movies that isn't a smart one (those are lists like "Recently added").
+ * In several, one at random.
+ */
+export async function movieSeries(server, clientId, token, movie, fetch = globalThis.fetch, random = Math.random) {
+  const get = (path) => metadata(fetch, server, clientId, token, path);
+  const full = await get(`/library/metadata/${movie.ratingKey}`);
+  const tags = new Set((full.Metadata?.[0]?.Collection ?? []).map((c) => c.tag));
+  const section = full.librarySectionID ?? full.Metadata?.[0]?.librarySectionID;
+  if (!tags.size || !section) return null;
+  const collections = ((await get(`/library/sections/${section}/collections`)).Metadata ?? []).filter(
+    (c) => tags.has(c.title) && !Number(c.smart) && Number(c.childCount ?? 2) >= 2,
+  );
+  if (!collections.length) return null;
+  const chosen = collections[Math.floor(random() * collections.length)];
+  const movies = ((await get(`/library/collections/${chosen.ratingKey}/children`)).Metadata ?? []).filter(
+    (m) => m.type === "movie" && m.duration > 0,
+  );
+  return movies.length >= 2 ? { title: chosen.title, movies } : null;
+}
+
 // Pictures: the browser fetches them from the server itself (never through Azure), made small by
 // Plex's photo resizer, at one size everywhere so each is fetched once and then cached. 128×72 is
 // twice the size shown, for sharp screens; minSize fills the box, and the page crops what's over.

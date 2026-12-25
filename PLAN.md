@@ -23,6 +23,13 @@ or may not come back as a second mode.
 ## Rules for the channel
 
 - **Schedule length:** always topped up to the next **168 hours**.
+- **Blocks on the hour:** programs come in blocks that start as close to the top of an hour as they
+  can. A show plays enough episodes in a row to last about an hour, or two hours half the time, and
+  a show under 30 minutes always plays at least two; the two aims are weighed equally, in minutes
+  off either way. A movie is the one of three random movies that ends closest to the hour.
+- **Marathons:** a movie picked at random that belongs to a series plays the whole series from its
+  first, 1% of the time (`MARATHON_CHANCE`). It aims for 3 movies (`MARATHON_MOVIES`); each one past
+  that is half as likely as the one before. Marked as a marathon in the schedule.
 - **When it generates:** only when someone signs in, or when a program ends while someone is
   watching. Nothing runs while nobody is there, so no timer is needed.
 - **Cold start:** with no schedule, pick something at once and start it at a random point, as if it
@@ -79,6 +86,11 @@ or may not come back as a second mode.
       movie, an episode or a random episode of a show in front of one; later programs move. Nothing
       starting within five minutes can change
 - [ ] Add seaman187's Plex account ID to `ADMINS`, unless he is the server's owner (already an admin)
+- [x] Blocks that start near the hour: runs of episodes lasting an hour or two, movies chosen to
+      end near the hour (blocks start about 10 minutes off on average, a third within 5)
+- [x] Marathons of a movie series, labelled in the Schedule panel, with their chance and length in
+      the app settings
+- [ ] Check a week of the real schedule after it has rebuilt: runs, the hour, a marathon if one comes
 
 ## Phase 4 — The synced player
 

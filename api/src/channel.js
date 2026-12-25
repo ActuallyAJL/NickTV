@@ -3,7 +3,8 @@
 import { randomUUID } from "node:crypto";
 import { isAdmin } from "./admin.js";
 import { getDeviceId, getSession } from "./auth.js";
-import { pickRandomItems, picturesAt, startStream } from "./plex.js";
+import { marathonSettings } from "./lineup.js";
+import { movieSeries, pickRandomItems, picturesAt, showEpisodes, startStream } from "./plex.js";
 import { AHEAD, EDIT_AFTER, onAt, openStore, pictureOf, programsBetween, topUp } from "./schedule.js";
 
 // Tuning in during a program's last moments gets the next one instead.
@@ -40,8 +41,13 @@ export async function tuneIn(request, settings, log, deps = {}) {
     const now = clock();
     const asked = Number(request.query.get("at"));
     const at = Number.isFinite(asked) && request.query.has("at") ? Math.min(now + FURTHEST, Math.max(now, asked)) : now;
-    const pick = (count) => pickRandomItems(server, clientId, session.plexToken, count, fetch, random);
-    await topUp(store, pick, now, random);
+    const token = session.plexToken;
+    const library = {
+      pick: (count) => pickRandomItems(server, clientId, token, count, fetch, random),
+      episodes: (episode) => showEpisodes(server, clientId, token, episode, fetch),
+      series: (movie) => movieSeries(server, clientId, token, movie, fetch, random),
+    };
+    await topUp(store, library, now, marathonSettings(settings), random);
     const on = await onAt(store, at + LEAD);
     if (!on) return { status: 404, jsonBody: { error: "empty" } };
 
@@ -57,10 +63,11 @@ export async function tuneIn(request, settings, log, deps = {}) {
 }
 
 /**
- * GET /api/channel/guide → { now, pictures, programs: [{ title, subtitle, start, end, picture }],
+ * GET /api/channel/guide → { now, pictures, programs: [{ title, subtitle, start, end, picture,
+ * marathon? }],
  * admin, editableFrom }: the whole schedule, from what's on now. A program's picture is at
  * `pictures` + its `picture`, URL-encoded: the address carries the viewer's server token, as the
- * stream's does. `admin` says whether this viewer may change programs starting from `editableFrom`.
+ * stream's does. A marathon's movies carry `marathon`: { title, part, parts }. `admin` says whether this viewer may change programs starting from `editableFrom`.
  */
 export async function guide(request, settings, log, deps = {}) {
   const { clock = Date.now, store = scheduleStore(settings) } = deps;
@@ -73,6 +80,7 @@ export async function guide(request, settings, log, deps = {}) {
     start: p.start,
     end: p.end,
     picture: pictureOf(p),
+    ...(p.marathon && { marathon: { title: p.marathon, part: p.part, parts: p.parts } }),
   }));
   const pictures = picturesAt(session.plexUrl, session.plexToken);
   const admin = isAdmin(session, settings);
